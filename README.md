@@ -10,7 +10,11 @@ straight from a Tabelog link.
 Tabelog has no public API and its terms forbid scraping. So listings, ratings, hours and
 locations come from the **Google Places API**, and Tabelog is one tap away:
 
-- **Find on Tabelog** opens a search that lands on the restaurant's Tabelog page.
+- **Tabelog** on each restaurant opens Tabelog's own search for that restaurant's phone
+  number, which matches one restaurant whatever language the name is in. If Google has
+  no phone number it falls back to a Google search of tabelog.com (**via Google**).
+- **Browse Tabelog's own list** above the results opens Tabelog's listing for the same
+  spot or area, for places Google doesn't show.
 - **+ Tabelog link** (Saved tab): paste a link from Tabelog's Share button; the app finds
   the place on Google so it shows on your map, and the Tabelog button then opens that page.
 - **Edit** on a saved place lets you attach a Tabelog link and a note.

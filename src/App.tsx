@@ -8,6 +8,7 @@ import { PlaceCard } from './components/PlaceCard'
 import { SearchPanel, type SearchRequest } from './components/SearchPanel'
 import { Settings } from './components/Settings'
 import { distanceMeters, getCurrentPosition } from './geo'
+import { tabelogBrowseUrl } from './links'
 import { searchPlaces } from './places'
 import { useStored } from './storage'
 import { useCloudSync } from './sync'
@@ -23,6 +24,8 @@ interface Results {
   places: Place[]
   origin?: LatLng
   label: string
+  /** Tabelog's own listing for the same search (food only) */
+  tabelogBrowse?: string
 }
 
 export default function App() {
@@ -94,7 +97,16 @@ export default function App() {
       })
       // With no GPS in area mode, measure from the area's centre.
       if (!origin && center) origin = center
-      setResults((r) => ({ ...r, [category]: { places, origin, label } }))
+      const known = AREAS.find((a) => `${a.name}, ${a.city}` === req.areaName)
+      const tabelogBrowse =
+        category === 'food'
+          ? tabelogBrowseUrl({
+              center: req.mode === 'nearby' ? center : undefined,
+              areaJa: req.mode === 'area' ? (known?.ja ?? req.areaName) : undefined,
+              keyword: req.keyword,
+            })
+          : undefined
+      setResults((r) => ({ ...r, [category]: { places, origin, label, tabelogBrowse } }))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -193,6 +205,11 @@ export default function App() {
                   <option value="rating">Top rated</option>
                 </select>
               </div>
+            )}
+            {current?.tabelogBrowse && (
+              <a className="browse-tabelog" href={current.tabelogBrowse} target="_blank" rel="noreferrer">
+                Browse Tabelog's own list {current.label} ›
+              </a>
             )}
             {current?.places.length === 0 && <p className="empty">Nothing found. Try a wider radius.</p>}
             <div className="list">

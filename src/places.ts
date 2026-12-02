@@ -13,6 +13,7 @@ const FIELDS = [
   'places.primaryTypeDisplayName',
   'places.currentOpeningHours.openNow',
   'places.googleMapsUri',
+  'places.nationalPhoneNumber',
 ]
 
 const TYPES: Record<Category, string[]> = {
@@ -39,6 +40,7 @@ interface ApiPlace {
   primaryTypeDisplayName?: { text: string }
   currentOpeningHours?: { openNow?: boolean }
   googleMapsUri?: string
+  nationalPhoneNumber?: string
   photos?: { name: string }[]
 }
 
@@ -88,6 +90,7 @@ function toPlace(p: ApiPlace, category: Category): Place | null {
     typeLabel: p.primaryTypeDisplayName?.text,
     openNow: p.currentOpeningHours?.openNow,
     mapsUrl: p.googleMapsUri,
+    phone: p.nationalPhoneNumber,
     photoName: p.photos?.[0]?.name,
   }
 }
