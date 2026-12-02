@@ -1,4 +1,5 @@
 import type { Category, LatLng, Place } from './types'
+import { bumpUsage } from './usage'
 
 const BASE = 'https://places.googleapis.com/v1'
 
@@ -56,7 +57,18 @@ export interface SearchOptions {
   language?: string
 }
 
+/** Thrown when the key's daily or per-minute Google quota is used up. */
+export class QuotaError extends Error {
+  constructor() {
+    super(
+      "You've reached today's Google search limit. It resets at midnight Pacific time (late afternoon in Japan). Saved places, the map and Tabelog links still work.",
+    )
+    this.name = 'QuotaError'
+  }
+}
+
 async function call(path: string, apiKey: string, fieldMask: string, body: unknown) {
+  bumpUsage('search')
   const res = await fetch(`${BASE}/${path}`, {
     method: 'POST',
     headers: {
@@ -68,6 +80,7 @@ async function call(path: string, apiKey: string, fieldMask: string, body: unkno
   })
   const json = await res.json().catch(() => ({}))
   if (!res.ok) {
+    if (res.status === 429 || json?.error?.status === 'RESOURCE_EXHAUSTED') throw new QuotaError()
     const msg = json?.error?.message || `Google Places error ${res.status}`
     throw new Error(msg)
   }

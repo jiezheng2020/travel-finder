@@ -178,3 +178,4 @@ textarea.input { resize: vertical; }
 .map .leaflet-control-attribution { font-size: 10px; }
 .map-preview a.btn { color: var(--text); }
 .map-preview a.btn.tabelog { color: #1c1917; }
+.link.refresh { padding: 0 0 0 8px; font-size: 13px; }

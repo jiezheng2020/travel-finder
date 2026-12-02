@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { getUsage } from '../usage'
 import type { CloudSync } from '../sync'
 import { Account } from './Account'
 
@@ -24,6 +25,7 @@ export function Settings({
   cloud: CloudSync
 }) {
   const [key, setKey] = useState(apiKey)
+  const usage = getUsage()
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
@@ -45,8 +47,13 @@ export function Settings({
         </p>
         <label className="toggle">
           <input type="checkbox" checked={showPhotos} onChange={(e) => setShowPhotos(e.target.checked)} />
-          Show photos (uses more of the free Google quota)
+          Show photos (each photo counts against the free Google quota)
         </label>
+        <label className="label">Google usage today (this device)</label>
+        <p className="hint">
+          {usage.search} searches · {usage.photo} photos · {usage.lookup} Tabelog name lookups. Repeating a
+          search you ran in the last 30 minutes is free.
+        </p>
         <label className="label">Saved places ({savedCount})</label>
         <div className="row">
           <button className="btn" onClick={onExport}>

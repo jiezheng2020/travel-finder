@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { AREAS } from './areas'
 import { AddTabelog } from './components/AddTabelog'
@@ -26,6 +26,10 @@ interface Results {
   origin?: LatLng
   label: string
   more?: MoreCursor
+  /** Identifies the search that produced this, for reuse */
+  cacheKey?: string
+  /** True when shown from an earlier identical search instead of asking Google */
+  reused?: boolean
   /** Tabelog's own listing for the same search (food only) */
   tabelogBrowse?: string
 }
@@ -39,7 +43,16 @@ export default function App() {
     food: DEFAULT_REQ,
     shopping: DEFAULT_REQ,
   })
-  const [results, setResults] = useState<Record<Category, Results | null>>({ food: null, shopping: null })
+  // Results last only for this app session: Google's terms don't allow keeping them longer.
+  const [results, setResults] = useStored<Record<Category, Results | null>>(
+    'results',
+    { food: null, shopping: null },
+    { session: true },
+  )
+  /** Recent searches, so repeating one costs nothing. Cleared when the app closes. */
+  const searchCache = useRef(new Map<string, { at: number; res: Results }>())
+  const CACHE_MS = 30 * 60 * 1000
+  const searchedAreas = useRef(new Set<string>())
   const [sort, setSort] = useStored<Sort>('sort', 'distance')
   const [me, setMe] = useState<LatLng>()
   const [loading, setLoading] = useState(false)
@@ -74,7 +87,7 @@ export default function App() {
   const upsertSaved = (p: Place) =>
     setSaved((s) => (s.some((x) => x.id === p.id) ? s.map((x) => (x.id === p.id ? p : x)) : [p, ...s]))
 
-  const runSearch = async (category: Category, req: SearchRequest) => {
+  const runSearch = async (category: Category, req: SearchRequest, force = false) => {
     setLastReq((r) => ({ ...r, [category]: req }))
     if (!apiKey) {
       setSheet('settings')
@@ -96,6 +109,19 @@ export default function App() {
         center = known?.center
         label = `in ${req.areaName}`
       }
+      // Same search from (about) the same spot within 30 minutes: reuse it.
+      const cacheKey = JSON.stringify([
+        category,
+        req.mode,
+        req.mode === 'area' ? req.areaName : [center!.lat.toFixed(3), center!.lng.toFixed(3), req.radius],
+        req.keyword.trim().toLowerCase(),
+        showPhotos,
+      ])
+      const hit = searchCache.current.get(cacheKey)
+      if (!force && hit && Date.now() - hit.at < CACHE_MS) {
+        setResults((r) => ({ ...r, [category]: { ...hit.res, origin: origin ?? hit.res.origin, reused: true } }))
+        return
+      }
       const { places, more } = await searchPlaces({
         apiKey,
         category,
@@ -116,7 +142,9 @@ export default function App() {
               keyword: req.keyword,
             })
           : undefined
-      setResults((r) => ({ ...r, [category]: { places, origin, label, tabelogBrowse, more } }))
+      const res: Results = { places, origin, label, tabelogBrowse, more, cacheKey }
+      searchCache.current.set(cacheKey, { at: Date.now(), res })
+      setResults((r) => ({ ...r, [category]: res }))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -139,7 +167,10 @@ export default function App() {
       setResults((r) => {
         const now = r[category]
         if (!now) return r
-        return { ...r, [category]: { ...now, places: mergePlaces(now.places, next.places), more: next.more } }
+        const merged = { ...now, places: mergePlaces(now.places, next.places), more: next.more }
+        const cached = now.cacheKey ? searchCache.current.get(now.cacheKey) : undefined
+        if (cached) cached.res = merged // keep the extra pages for a repeat of this search
+        return { ...r, [category]: merged }
       })
     } catch (e) {
       setError((e as Error).message)
@@ -154,10 +185,20 @@ export default function App() {
       setSheet('settings')
       return
     }
+    // Tapping again without moving the map would only repeat the same request.
+    const areaKey = JSON.stringify([
+      categories,
+      [bounds.south, bounds.west, bounds.north, bounds.east].map((n) => n.toFixed(3)),
+    ])
+    if (searchedAreas.current.has(areaKey)) {
+      setError('This part of the map is already loaded. Move or zoom the map to find more.')
+      return
+    }
     setError('')
     setLoading(true)
     try {
       const found = await Promise.all(categories.map((c) => searchBounds(apiKey, c, bounds, showPhotos)))
+      searchedAreas.current.add(areaKey)
       setResults((r) => {
         const out = { ...r }
         categories.forEach((c, i) => {
@@ -269,6 +310,11 @@ export default function App() {
               <div className="results-head">
                 <span>
                   {current.places.length} {category === 'food' ? 'restaurants' : 'shops'} {current.label}
+                  {current.reused && (
+                    <button className="link refresh" onClick={() => runSearch(category, lastReq[category], true)}>
+                      ↻ refresh
+                    </button>
+                  )}
                 </span>
                 <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
                   <option value="distance">Closest</option>

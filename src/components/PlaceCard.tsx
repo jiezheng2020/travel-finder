@@ -2,6 +2,7 @@ import type { LatLng, Place } from '../types'
 import { distanceMeters, formatDistance, walkMinutes } from '../geo'
 import { directionsUrl, tabelogUrl, tabelogViaGoogleUrl } from '../links'
 import { photoUrl } from '../places'
+import { bumpUsage } from '../usage'
 
 interface Props {
   place: Place
@@ -28,7 +29,15 @@ export function PlaceCard({
   return (
     <article className="card">
       {showPhoto && apiKey && p.photoName && (
-        <img className="card-photo" src={photoUrl(p.photoName, apiKey)} alt="" loading="lazy" />
+        <img
+          className="card-photo"
+          src={photoUrl(p.photoName, apiKey)}
+          alt=""
+          loading="lazy"
+          onLoad={() => bumpUsage('photo')}
+          // Out of quota or a removed photo: drop the frame instead of a broken image.
+          onError={(e) => (e.currentTarget.style.display = 'none')}
+        />
       )}
       <div className="card-body">
         <div className="card-head">
