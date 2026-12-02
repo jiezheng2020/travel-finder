@@ -14,6 +14,9 @@ const FIELDS = [
   'places.primaryTypeDisplayName',
   'places.currentOpeningHours.openNow',
   'places.googleMapsUri',
+  // These two move a search into Google's "Enterprise + Atmosphere" price tier.
+  'places.editorialSummary',
+  'places.reviews',
 ]
 
 const TYPES: Record<Category, string[]> = {
@@ -41,6 +44,8 @@ interface ApiPlace {
   currentOpeningHours?: { openNow?: boolean }
   googleMapsUri?: string
   photos?: { name: string }[]
+  editorialSummary?: { text?: string }
+  reviews?: { text?: { text?: string }; authorAttribution?: { displayName?: string } }[]
 }
 
 export interface SearchOptions {
@@ -89,6 +94,17 @@ async function call(path: string, apiKey: string, fieldMask: string, body: unkno
   return json as { places?: ApiPlace[]; nextPageToken?: string }
 }
 
+/** The first review with real text, trimmed to a couple of lines. */
+function pickReview(reviews: ApiPlace['reviews']): Place['review'] {
+  const r = reviews?.find((x) => (x.text?.text ?? '').trim().length > 20)
+  if (!r?.text?.text) return undefined
+  const text = r.text.text.replace(/\s+/g, ' ').trim()
+  return {
+    text: text.length > 170 ? `${text.slice(0, 167).trimEnd()}…` : text,
+    author: r.authorAttribution?.displayName ?? 'Google user',
+  }
+}
+
 function toPlace(p: ApiPlace, category: Category): Place | null {
   if (!p.location) return null
   return {
@@ -104,6 +120,9 @@ function toPlace(p: ApiPlace, category: Category): Place | null {
     openNow: p.currentOpeningHours?.openNow,
     mapsUrl: p.googleMapsUri,
     photoName: p.photos?.[0]?.name,
+    photoNames: p.photos?.slice(0, 10).map((x) => x.name),
+    summary: p.editorialSummary?.text,
+    review: pickReview(p.reviews),
   }
 }
 

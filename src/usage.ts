@@ -14,6 +14,16 @@ export type Counts = Record<UsageKind, number>
 export const FREE: Counts = { text: 1000, nearby: 1000, photo: 1000, lookup: 5000 }
 /** The app stops a little short, to leave room for requests it could not count. */
 export const LIMIT: Counts = { text: 950, nearby: 950, photo: 950, lookup: 4800 }
+/** Google's price in US dollars per 1,000 requests beyond the free allowance (December 2026). */
+export const PRICE_PER_1000: Counts = { text: 40, nearby: 40, photo: 7, lookup: 17 }
+
+/** Rough cost of this month's requests so far, after the free allowances. */
+export function estimateCost(u: Counts): number {
+  let usd = 0
+  for (const k of Object.keys(u) as UsageKind[]) usd += (Math.max(0, u[k] - FREE[k]) / 1000) * PRICE_PER_1000[k]
+  return usd
+}
+
 export const LABEL: Record<UsageKind, string> = {
   text: 'Area and keyword searches',
   nearby: 'Near-me searches',
@@ -82,9 +92,10 @@ export function getUsage(): Counts {
 
 const allowPaid = () => {
   try {
-    return localStorage.getItem('allowPaid') === 'true'
+    // On unless the user chose to stop at the free allowance.
+    return localStorage.getItem('allowPaid') !== 'false'
   } catch {
-    return false
+    return true
   }
 }
 

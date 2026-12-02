@@ -38,8 +38,8 @@ interface Results {
 export default function App() {
   const [tab, setTab] = useStored<Tab>('tab', 'food')
   const [apiKey, setApiKey] = useStored('apiKey', ENV_KEY)
-  // Whether photos load without a tap. Off by default: every photo is a billed request.
-  const [showPhotos, setShowPhotos] = useStored('autoPhotos', false)
+  // Whether the first photo loads without a tap. Each photo is a billed Google request.
+  const [showPhotos, setShowPhotos] = useStored('photosAuto', true)
   const [saved, setSaved] = useStored<Place[]>('saved', [])
   const [lastReq, setLastReq] = useStored<Record<Category, SearchRequest>>('lastReq', {
     food: DEFAULT_REQ,

@@ -26,10 +26,11 @@ export function PlaceCard({
   onEditNote,
 }: Props) {
   const dist = origin ? distanceMeters(origin, p.location) : undefined
+  const photos = p.photoNames ?? (p.photoName ? [p.photoName] : [])
   return (
     <article className="card">
-      {apiKey && p.photoName && (
-        <Photo placeId={p.id} photoName={p.photoName} apiKey={apiKey} auto={showPhoto} />
+      {apiKey && photos.length > 0 && (
+        <Photo key={p.id} placeId={p.id} photoNames={photos} apiKey={apiKey} auto={showPhoto} />
       )}
       <div className="card-body">
         <div className="card-head">
@@ -60,6 +61,12 @@ export function PlaceCard({
           <div className="distance">
             {formatDistance(dist)} · {walkMinutes(dist)} min walk
           </div>
+        )}
+        {p.summary && <div className="summary">{p.summary}</div>}
+        {p.review && (
+          <blockquote className="review">
+            “{p.review.text}” <cite>{p.review.author}, Google review</cite>
+          </blockquote>
         )}
         <div className="address">{p.address}</div>
         {p.note && <div className="note">{p.note}</div>}

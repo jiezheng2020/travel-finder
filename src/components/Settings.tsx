@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FREE, LABEL, LIMIT, getUsage, onUsageChange, type UsageKind } from '../usage'
+import { FREE, LABEL, estimateCost, getUsage, onUsageChange, type UsageKind } from '../usage'
 import type { CloudSync } from '../sync'
 import { Account } from './Account'
 
@@ -27,7 +27,7 @@ export function Settings({
   const [key, setKey] = useState(apiKey)
   const [usage, setUsage] = useState(getUsage)
   useEffect(() => onUsageChange(() => setUsage(getUsage())), [])
-  const [allowPaid, setAllowPaid] = useState(() => localStorage.getItem('allowPaid') === 'true')
+  const [allowPaid, setAllowPaid] = useState(() => localStorage.getItem('allowPaid') !== 'false')
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
@@ -49,14 +49,14 @@ export function Settings({
         </p>
         <label className="toggle">
           <input type="checkbox" checked={showPhotos} onChange={(e) => setShowPhotos(e.target.checked)} />
-          Load photos automatically (off: tap a card to load its photo)
+          Load photos automatically (off: tap a card to load its photos)
         </label>
         <label className="label">Google usage this month</label>
         <div className="usage">
           {(Object.keys(LABEL) as UsageKind[]).map((k) => (
             <div key={k} className="usage-row">
               <span>{LABEL[k]}</span>
-              <span className={usage[k] >= LIMIT[k] ? 'error' : ''}>
+              <span className={usage[k] >= FREE[k] ? 'error' : ''}>
                 {usage[k].toLocaleString()} / {FREE[k].toLocaleString()}
               </span>
               <div className="usage-bar">
@@ -65,21 +65,29 @@ export function Settings({
             </div>
           ))}
         </div>
+        <div className="cost">
+          <strong>≈ ${estimateCost(usage).toFixed(2)}</strong> of trial credit used this month
+        </div>
         <p className="hint">
-          The second number is Google's free monthly allowance. The app stops just before it, so you are not
-          charged. {cloud.user ? 'Counted across all your signed-in devices.' : 'Counted on this device.'}{' '}
-          Resets on the 1st.
+          The second number is Google's free monthly allowance; past it, Google bills your account (or draws
+          on trial credit). {cloud.user ? 'Counted across all your signed-in devices.' : 'Counted on this device.'}{' '}
+          Resets on the 1st. The dollar figure is the app's estimate from its own count; your real balance is
+          on{' '}
+          <a href="https://console.cloud.google.com/billing" target="_blank" rel="noreferrer">
+            Google Cloud Billing
+          </a>{' '}
+          under Credits.
         </p>
         <label className="toggle">
           <input
             type="checkbox"
-            checked={allowPaid}
+            checked={!allowPaid}
             onChange={(e) => {
-              setAllowPaid(e.target.checked)
-              localStorage.setItem('allowPaid', String(e.target.checked))
+              setAllowPaid(!e.target.checked)
+              localStorage.setItem('allowPaid', String(!e.target.checked))
             }}
           />
-          Keep working past the free allowance (Google will bill you)
+          Stop just before the free allowance runs out
         </label>
         <label className="label">Saved places ({savedCount})</label>
         <div className="row">
