@@ -17,8 +17,6 @@ export interface Place {
   typeLabel?: string
   openNow?: boolean
   mapsUrl?: string
-  /** Phone number in Japanese national format, e.g. 03-1234-5678 */
-  phone?: string
   photoName?: string
   /** Tabelog page the user pasted for this place, if any */
   tabelogUrl?: string

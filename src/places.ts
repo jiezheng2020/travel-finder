@@ -39,7 +39,6 @@ interface ApiPlace {
   primaryTypeDisplayName?: { text: string }
   currentOpeningHours?: { openNow?: boolean }
   googleMapsUri?: string
-  nationalPhoneNumber?: string
   photos?: { name: string }[]
 }
 
@@ -72,7 +71,7 @@ async function call(path: string, apiKey: string, fieldMask: string, body: unkno
     const msg = json?.error?.message || `Google Places error ${res.status}`
     throw new Error(msg)
   }
-  return (json.places ?? []) as ApiPlace[]
+  return json as { places?: ApiPlace[]; nextPageToken?: string }
 }
 
 function toPlace(p: ApiPlace, category: Category): Place | null {
@@ -89,25 +88,53 @@ function toPlace(p: ApiPlace, category: Category): Place | null {
     typeLabel: p.primaryTypeDisplayName?.text,
     openNow: p.currentOpeningHours?.openNow,
     mapsUrl: p.googleMapsUri,
-    phone: p.nationalPhoneNumber,
     photoName: p.photos?.[0]?.name,
   }
 }
 
-export async function searchPlaces(o: SearchOptions): Promise<Place[]> {
-  const fields = [...FIELDS, ...(o.withPhotos ? ['places.photos'] : [])].join(',')
+/** Where to pick up when the user asks for more results. */
+export interface MoreCursor {
+  body: Record<string, unknown>
+  token?: string
+  /** Text Search serves at most 3 pages (60 places) per query. */
+  pagesLeft: number
+}
+
+export interface SearchResult {
+  places: Place[]
+  more?: MoreCursor
+}
+
+/** `paged` adds the next-page token, which only Text Search responses have. */
+const fieldMask = (withPhotos?: boolean, paged = true) =>
+  [...FIELDS, ...(withPhotos ? ['places.photos'] : []), ...(paged ? ['nextPageToken'] : [])].join(',')
+
+const convert = (raw: ApiPlace[] | undefined, category: Category) =>
+  (raw ?? []).map((p) => toPlace(p, category)).filter((p): p is Place => p !== null)
+
+const DEFAULT_QUERY: Record<Category, string> = { food: 'restaurants', shopping: 'clothing stores' }
+
+function textBody(category: Category, textQuery: string, language: string): Record<string, unknown> {
+  const body: Record<string, unknown> = { textQuery, pageSize: 20, languageCode: language, regionCode: 'JP' }
+  // Text Search only accepts a single includedType.
+  if (category === 'food') body.includedType = 'restaurant'
+  return body
+}
+
+export async function searchPlaces(o: SearchOptions): Promise<SearchResult> {
+  const fields = fieldMask(o.withPhotos)
   const language = o.language ?? 'en'
   const radius = Math.min(o.radiusMeters ?? 1000, 50000)
   const circle = o.center
     ? { circle: { center: { latitude: o.center.lat, longitude: o.center.lng }, radius } }
     : undefined
-
-  let raw: ApiPlace[]
   const keyword = o.keyword?.trim()
 
   if (!keyword && !o.areaName && circle) {
-    // Plain "what's around me": Nearby Search ranked by distance.
-    raw = await call('places:searchNearby', o.apiKey, fields, {
+    // Plain "what's around me": Nearby Search ranked by distance. It returns at
+    // most 20 and cannot page, so "more" continues with a Text Search around
+    // the same spot.
+    const json = await call('places:searchNearby', o.apiKey, fieldMask(o.withPhotos, false), {
       includedTypes: TYPES[o.category],
       maxResultCount: 20,
       rankPreference: 'DISTANCE',
@@ -115,31 +142,71 @@ export async function searchPlaces(o: SearchOptions): Promise<Place[]> {
       languageCode: language,
       regionCode: 'JP',
     })
-  } else {
-    // Keyword and/or area name: Text Search.
-    const what = keyword || (o.category === 'food' ? 'restaurants' : 'clothing stores')
-    const textQuery = o.areaName ? `${what} in ${o.areaName}` : what
-    const body: Record<string, unknown> = {
-      textQuery,
-      pageSize: 20,
-      languageCode: language,
-      regionCode: 'JP',
-    }
-    // Text Search only accepts a single includedType.
-    if (o.category === 'food') body.includedType = 'restaurant'
-    if (circle) {
-      if (o.areaName) body.locationBias = circle
-      else {
-        body.locationRestriction = {
-          rectangle: boundsAround(o.center!, radius),
-        }
-        body.rankPreference = 'DISTANCE'
-      }
-    }
-    raw = await call('places:searchText', o.apiKey, fields, body)
+    const body = textBody(o.category, DEFAULT_QUERY[o.category], language)
+    body.locationRestriction = { rectangle: boundsAround(o.center!, radius) }
+    const places = convert(json.places, o.category)
+    return { places, more: places.length >= 20 ? { body, pagesLeft: 3 } : undefined }
   }
 
-  return raw.map((p) => toPlace(p, o.category)).filter((p): p is Place => p !== null)
+  // Keyword and/or area name: Text Search.
+  const what = keyword || DEFAULT_QUERY[o.category]
+  const body = textBody(o.category, o.areaName ? `${what} in ${o.areaName}` : what, language)
+  if (circle) {
+    if (o.areaName) body.locationBias = circle
+    else {
+      body.locationRestriction = { rectangle: boundsAround(o.center!, radius) }
+      body.rankPreference = 'DISTANCE'
+    }
+  }
+  const json = await call('places:searchText', o.apiKey, fields, body)
+  return {
+    places: convert(json.places, o.category),
+    more: json.nextPageToken ? { body, token: json.nextPageToken, pagesLeft: 2 } : undefined,
+  }
+}
+
+/** Fetch the next page for an earlier search. */
+export async function searchMore(
+  apiKey: string,
+  cursor: MoreCursor,
+  category: Category,
+  withPhotos?: boolean,
+): Promise<SearchResult> {
+  const body = cursor.token ? { ...cursor.body, pageToken: cursor.token } : cursor.body
+  const json = await call('places:searchText', apiKey, fieldMask(withPhotos), body)
+  const pagesLeft = cursor.pagesLeft - 1
+  return {
+    places: convert(json.places, category),
+    more:
+      json.nextPageToken && pagesLeft > 0
+        ? { body: cursor.body, token: json.nextPageToken, pagesLeft }
+        : undefined,
+  }
+}
+
+export interface Bounds {
+  south: number
+  west: number
+  north: number
+  east: number
+}
+
+/** Everything of one category inside the visible map (first 20 by relevance). */
+export async function searchBounds(
+  apiKey: string,
+  category: Category,
+  b: Bounds,
+  withPhotos?: boolean,
+): Promise<Place[]> {
+  const body = textBody(category, DEFAULT_QUERY[category], 'en')
+  body.locationRestriction = {
+    rectangle: {
+      low: { latitude: b.south, longitude: b.west },
+      high: { latitude: b.north, longitude: b.east },
+    },
+  }
+  const json = await call('places:searchText', apiKey, fieldMask(withPhotos), body)
+  return convert(json.places, category)
 }
 
 /** Text Search restrictions must be rectangles. */
@@ -170,8 +237,8 @@ export async function findPlaceByName(
       circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 50000 },
     }
   }
-  const raw = await call('places:searchText', apiKey, FIELDS.join(','), body)
-  return raw.map((p) => toPlace(p, category)).filter((p): p is Place => p !== null)
+  const json = await call('places:searchText', apiKey, FIELDS.join(','), body)
+  return convert(json.places, category)
 }
 
 export function photoUrl(photoName: string, apiKey: string, width = 400): string {

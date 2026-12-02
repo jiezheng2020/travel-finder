@@ -10,7 +10,7 @@ import { Settings } from './components/Settings'
 import { KeySetup, Splash, Welcome } from './components/Welcome'
 import { distanceMeters, getCurrentPosition } from './geo'
 import { tabelogBrowseUrl } from './links'
-import { searchPlaces } from './places'
+import { searchBounds, searchMore, searchPlaces, type Bounds, type MoreCursor } from './places'
 import { useStored } from './storage'
 import { useCloudSync } from './sync'
 import type { Category, LatLng, Place } from './types'
@@ -25,6 +25,7 @@ interface Results {
   places: Place[]
   origin?: LatLng
   label: string
+  more?: MoreCursor
   /** Tabelog's own listing for the same search (food only) */
   tabelogBrowse?: string
 }
@@ -95,7 +96,7 @@ export default function App() {
         center = known?.center
         label = `in ${req.areaName}`
       }
-      const places = await searchPlaces({
+      const { places, more } = await searchPlaces({
         apiKey,
         category,
         keyword: req.keyword,
@@ -115,7 +116,59 @@ export default function App() {
               keyword: req.keyword,
             })
           : undefined
-      setResults((r) => ({ ...r, [category]: { places, origin, label, tabelogBrowse } }))
+      setResults((r) => ({ ...r, [category]: { places, origin, label, tabelogBrowse, more } }))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const mergePlaces = (a: Place[], b: Place[]) => {
+    const ids = new Set(a.map((p) => p.id))
+    return [...a, ...b.filter((p) => !ids.has(p.id))]
+  }
+
+  const loadMore = async (category: Category) => {
+    const cur = results[category]
+    if (!cur?.more) return
+    setError('')
+    setLoading(true)
+    try {
+      const next = await searchMore(apiKey, cur.more, category, showPhotos)
+      setResults((r) => {
+        const now = r[category]
+        if (!now) return r
+        return { ...r, [category]: { ...now, places: mergePlaces(now.places, next.places), more: next.more } }
+      })
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  /** Map tab: look for places inside the part of the map on screen. */
+  const searchMapArea = async (bounds: Bounds, categories: Category[]) => {
+    if (!apiKey) {
+      setSheet('settings')
+      return
+    }
+    setError('')
+    setLoading(true)
+    try {
+      const found = await Promise.all(categories.map((c) => searchBounds(apiKey, c, bounds, showPhotos)))
+      setResults((r) => {
+        const out = { ...r }
+        categories.forEach((c, i) => {
+          const now = r[c]
+          out[c] = now
+            ? { ...now, places: mergePlaces(now.places, found[i]) }
+            : { places: found[i], origin: me, label: 'on the map' }
+        })
+        return out
+      })
+      if (found.every((f) => f.length === 0)) setError('Nothing found in this part of the map.')
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -244,6 +297,11 @@ export default function App() {
                   />
                 ))}
             </div>
+            {current?.more && (
+              <button className="btn more" onClick={() => loadMore(category)} disabled={loading}>
+                {loading ? 'Loading…' : 'Show more'}
+              </button>
+            )}
             {!current && apiKey && (
               <p className="empty">
                 {category === 'food'
@@ -308,6 +366,8 @@ export default function App() {
             me={me}
             focus={mapFocus}
             onToggleSave={toggleSave}
+            loading={loading}
+            onSearchArea={searchMapArea}
             onLocate={() => {
               setMapFocus(undefined)
               locate().catch((e) => setError(e.message))
