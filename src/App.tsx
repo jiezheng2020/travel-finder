@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import './App.css'
 import { AREAS } from './areas'
 import { AddTabelog } from './components/AddTabelog'
@@ -7,6 +7,7 @@ import { MapView } from './components/MapView'
 import { PlaceCard } from './components/PlaceCard'
 import { SearchPanel, type SearchRequest } from './components/SearchPanel'
 import { Settings } from './components/Settings'
+import { KeySetup, Splash, Welcome } from './components/Welcome'
 import { distanceMeters, getCurrentPosition } from './geo'
 import { tabelogBrowseUrl } from './links'
 import { searchPlaces } from './places'
@@ -49,6 +50,14 @@ export default function App() {
   const [savedFilter, setSavedFilter] = useState<'all' | Category>('all')
 
   const cloud = useCloudSync({ saved, apiKey, showPhotos, setSaved, setApiKey, setShowPhotos })
+
+  const [guest, setGuest] = useStored('guest', false)
+  const [skipKey, setSkipKey] = useState(false)
+  const signedIn = cloud.user !== null
+  useEffect(() => {
+    // Signing in ends guest mode, so signing out later returns to the welcome screen.
+    if (signedIn) setGuest(false)
+  }, [signedIn, setGuest])
 
   const savedIds = useMemo(() => new Set(saved.map((p) => p.id)), [saved])
 
@@ -160,6 +169,14 @@ export default function App() {
   const category: Category | null = tab === 'food' || tab === 'shopping' ? tab : null
   const current = category ? results[category] : null
   const savedShown = saved.filter((p) => savedFilter === 'all' || p.category === savedFilter)
+
+  // Sign-in comes first, then the API key, then the app.
+  if (cloud.status === 'loading') return <Splash text="Loading…" />
+  if (cloud.enabled && !signedIn && !guest) return <Welcome cloud={cloud} onGuest={() => setGuest(true)} />
+  if (signedIn && !cloud.loaded) return <Splash text="Loading your account…" />
+  if (!apiKey && !skipKey) {
+    return <KeySetup cloud={cloud} onSave={setApiKey} onSkip={() => setSkipKey(true)} />
+  }
 
   return (
     <div className="app">

@@ -125,3 +125,11 @@ textarea.input { resize: vertical; }
   color: #1c1917; background: #fef3c7; border: 1px solid var(--tabelog); border-radius: 10px;
   padding: 9px 12px; margin-bottom: 10px;
 }
+.gate { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top) + 20px) 20px 20px; }
+.gate-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.gate-card h1 { margin: 0; font-size: 26px; }
+.gate-logo { font-size: 52px; line-height: 1; }
+.gate-card .row { justify-content: center; flex-wrap: wrap; }
+.gate-or { color: var(--muted); font-size: 13px; }
+.gate-card a.link { text-decoration: none; font-size: 14px; }
+.gate-card .link { padding: 4px 0; font-size: 14px; }

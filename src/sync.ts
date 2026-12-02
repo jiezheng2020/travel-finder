@@ -14,7 +14,7 @@ export interface CloudUser {
   email: string | null
 }
 
-export type SyncStatus = 'off' | 'signed-out' | 'syncing' | 'synced' | 'error'
+export type SyncStatus = 'off' | 'loading' | 'signed-out' | 'syncing' | 'synced' | 'error'
 
 // Firebase is loaded only when accounts are configured, to keep the app small.
 let loading: ReturnType<typeof load> | undefined
@@ -79,7 +79,8 @@ interface Local extends CloudDoc {
  */
 export function useCloudSync(local: Local) {
   const [user, setUser] = useState<CloudUser | null>(null)
-  const [status, setStatus] = useState<SyncStatus>(cloudEnabled ? 'signed-out' : 'off')
+  const [status, setStatus] = useState<SyncStatus>(cloudEnabled ? 'loading' : 'off')
+  const [loaded, setLoaded] = useState(false) // account data has arrived on this device
   const [error, setError] = useState('')
   const [tick, setTick] = useState(0) // bumped after each cloud snapshot
   const ready = useRef(false) // true once the first cloud snapshot is merged
@@ -100,6 +101,7 @@ export function useCloudSync(local: Local) {
         dirty.current = false
         lastCloud.current = null
         setUser(u ? { uid: u.uid, email: u.email } : null)
+        setLoaded(false)
         setStatus(u ? 'syncing' : 'signed-out')
       })
     })
@@ -139,6 +141,7 @@ export function useCloudSync(local: Local) {
               showPhotos: remote?.showPhotos ?? l.showPhotos,
             }
             ready.current = true
+            setLoaded(true)
           } else {
             next = {
               saved: remote?.saved ?? [],
@@ -161,6 +164,7 @@ export function useCloudSync(local: Local) {
         (e) => {
           setStatus('error')
           setError(friendly(e))
+          setLoaded(true) // don't hold the app on a loading screen
         },
       )
     })
@@ -216,6 +220,7 @@ export function useCloudSync(local: Local) {
     enabled: cloudEnabled,
     user,
     status,
+    loaded,
     error,
     signInGoogle: () =>
       run(({ auth, authInst }) => auth.signInWithPopup(authInst, new auth.GoogleAuthProvider())),
