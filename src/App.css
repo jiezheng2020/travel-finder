@@ -115,3 +115,8 @@ textarea.input { resize: vertical; }
 .popup-actions { display: flex; gap: 10px; margin-top: 6px; align-items: center; }
 .popup-actions button { background: none; border: 0; color: #c2410c; padding: 0; cursor: pointer; font-size: 13px; }
 .pin i { transform: rotate(45deg); font-style: normal; }
+.account-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.sync-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 6px; vertical-align: middle; }
+.sync-dot.syncing { background: var(--tabelog); }
+.sync-dot.error { background: var(--red); }
+.link:disabled { opacity: 0.5; }

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import type { CloudSync } from '../sync'
+import { Account } from './Account'
 
 export function Settings({
   apiKey,
@@ -9,6 +11,7 @@ export function Settings({
   onExport,
   onImport,
   onClose,
+  cloud,
 }: {
   apiKey: string
   setApiKey: (k: string) => void
@@ -18,12 +21,15 @@ export function Settings({
   onExport: () => void
   onImport: (json: string) => void
   onClose: () => void
+  cloud: CloudSync
 }) {
   const [key, setKey] = useState(apiKey)
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <h2>Settings</h2>
+        <label className="label">Account</label>
+        <Account cloud={cloud} />
         <label className="label">Google Places API key</label>
         <input
           className="input"
@@ -34,7 +40,9 @@ export function Settings({
           autoCorrect="off"
           spellCheck={false}
         />
-        <p className="hint">Stored only on this phone.</p>
+        <p className="hint">
+          {cloud.user ? 'Synced to your account.' : 'Stored only on this device.'}
+        </p>
         <label className="toggle">
           <input type="checkbox" checked={showPhotos} onChange={(e) => setShowPhotos(e.target.checked)} />
           Show photos (uses more of the free Google quota)

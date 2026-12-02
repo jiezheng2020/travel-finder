@@ -35,6 +35,35 @@ locations come from the **Google Places API**, and Tabelog is one tap away:
 
 Photos are off by default (Settings) because they use extra quota.
 
+## Accounts and sync (optional, free)
+
+Sign in from Settings to keep favorites, notes and your API key in step between your
+phone and your computer. This uses Firebase (Google's free tier). One-time setup:
+
+1. Go to <https://console.firebase.google.com/> → **Add project**. You can pick the same
+   Google Cloud project you made for the Places key.
+2. **Build → Authentication → Get started**, then enable **Email/Password** and **Google**.
+3. **Authentication → Settings → Authorized domains → Add domain**: `jiezheng2020.github.io`.
+4. **Build → Firestore Database → Create database** (production mode, any region, e.g.
+   `asia-northeast1` Tokyo). Open the **Rules** tab, paste the contents of
+   [`firestore.rules`](firestore.rules) and **Publish**.
+5. **Project settings (gear) → Your apps → Web (`</>`)**, register an app, and copy the
+   `firebaseConfig` values into [`src/firebaseConfig.ts`](src/firebaseConfig.ts).
+
+Those config values are public identifiers, not secrets; the Firestore rules are what
+keep each account's data private. With the config left empty the app works without
+accounts and stores everything on the device.
+
+The first time you sign in on a device, places already saved there are merged into your
+account. After that, changes on one device show up on the others within a second or two.
+
+To test sync locally without a Firebase project:
+
+```sh
+npx firebase-tools emulators:start --only auth,firestore --project demo-japan-finder
+VITE_FIREBASE_EMULATOR=1 npm run dev
+```
+
 ## Develop
 
 ```sh
@@ -46,4 +75,4 @@ npm run build      # static site in dist/
 Optionally put `VITE_GOOGLE_PLACES_KEY=...` in `.env.local` to skip entering the key.
 
 Stack: Vite + React + TypeScript, Leaflet with OpenStreetMap tiles, `vite-plugin-pwa`.
-Favorites are stored in the browser (Settings → Back up / Restore to move them).
+Favorites are stored in the browser, and in Firestore when signed in (Settings → Back up / Restore also works).

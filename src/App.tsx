@@ -10,6 +10,7 @@ import { Settings } from './components/Settings'
 import { distanceMeters, getCurrentPosition } from './geo'
 import { searchPlaces } from './places'
 import { useStored } from './storage'
+import { useCloudSync } from './sync'
 import type { Category, LatLng, Place } from './types'
 
 type Tab = Category | 'saved' | 'map'
@@ -43,6 +44,8 @@ export default function App() {
   const [mapFocus, setMapFocus] = useState<Place>()
   const [mapFilter, setMapFilter] = useState<'all' | 'food' | 'shopping' | 'saved'>('all')
   const [savedFilter, setSavedFilter] = useState<'all' | Category>('all')
+
+  const cloud = useCloudSync({ saved, apiKey, showPhotos, setSaved, setApiKey, setShowPhotos })
 
   const savedIds = useMemo(() => new Set(saved.map((p) => p.id)), [saved])
 
@@ -153,6 +156,7 @@ export default function App() {
           {tab === 'food' ? '🍜 Food' : tab === 'shopping' ? '👕 Clothes' : tab === 'saved' ? '♥ Saved' : '🗺️ Map'}
         </h1>
         <button className="icon-btn" onClick={() => setSheet('settings')} aria-label="Settings">
+          {cloud.user && <span className={`sync-dot ${cloud.status}`} title={cloud.status} />}
           ⚙︎
         </button>
       </header>
@@ -317,6 +321,7 @@ export default function App() {
           onExport={exportSaved}
           onImport={importSaved}
           onClose={() => setSheet(null)}
+          cloud={cloud}
         />
       )}
       {sheet === 'addTabelog' && (
