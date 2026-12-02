@@ -9,10 +9,10 @@
  * Leave apiKey empty to run without accounts: everything stays on the device.
  */
 export const firebaseConfig = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  appId: '',
+  apiKey: 'AIzaSyDx9f9ODg0y1kUKzZkieYrjLgL4IF6Uwe4',
+  authDomain: 'project-a61f88eb-eb4c-4f63-87a.firebaseapp.com',
+  projectId: 'project-a61f88eb-eb4c-4f63-87a',
+  appId: '1:1027908824630:web:90b28d120e1779513ab297',
 }
 
 /** `VITE_FIREBASE_EMULATOR=1 npm run dev` uses the local Firebase emulators (see README). */
