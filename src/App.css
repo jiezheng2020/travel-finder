@@ -187,3 +187,7 @@ textarea.input { resize: vertical; }
 .usage-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; }
 .usage-bar { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .usage-bar i { display: block; height: 100%; background: var(--accent); }
+.city-tabs { display: flex; gap: 16px; border-bottom: 1px solid var(--line); }
+.city-tabs button { background: none; border: 0; padding: 4px 0 8px; font-size: 14px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.city-tabs button.on { color: var(--accent); font-weight: 700; border-bottom-color: var(--accent); }
+.chips.wrap { flex-wrap: wrap; overflow: visible; }

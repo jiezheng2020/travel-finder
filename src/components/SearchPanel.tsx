@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AREAS } from '../areas'
+import { AREAS, CITIES } from '../areas'
 import type { Category, SearchMode } from '../types'
 
 export interface SearchRequest {
@@ -33,6 +33,9 @@ export function SearchPanel({ category, loading, onSearch, initial }: Props) {
   const [area, setArea] = useState(initial.areaName ?? '')
   const [keyword, setKeyword] = useState(initial.keyword)
   const [radius, setRadius] = useState(initial.radius)
+  const [city, setCity] = useState<string>(
+    () => AREAS.find((a) => `${a.name}, ${a.city}` === initial.areaName)?.city ?? CITIES[0],
+  )
 
   const go = (over: Partial<SearchRequest> = {}) => {
     const req = { mode, areaName: area || undefined, keyword, radius, ...over }
@@ -70,8 +73,15 @@ export function SearchPanel({ category, loading, onSearch, initial }: Props) {
             onChange={(e) => setArea(e.target.value)}
             enterKeyHint="search"
           />
-          <div className="chips">
-            {AREAS.map((a) => {
+          <div className="city-tabs">
+            {CITIES.map((c) => (
+              <button type="button" key={c} className={city === c ? 'on' : ''} onClick={() => setCity(c)}>
+                {c}
+              </button>
+            ))}
+          </div>
+          <div className="chips wrap">
+            {AREAS.filter((a) => a.city === city).map((a) => {
               const full = `${a.name}, ${a.city}`
               return (
                 <button
