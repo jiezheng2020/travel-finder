@@ -1,0 +1,333 @@
+import { useMemo, useState } from 'react'
+import './App.css'
+import { AREAS } from './areas'
+import { AddTabelog } from './components/AddTabelog'
+import { EditSaved } from './components/EditSaved'
+import { MapView } from './components/MapView'
+import { PlaceCard } from './components/PlaceCard'
+import { SearchPanel, type SearchRequest } from './components/SearchPanel'
+import { Settings } from './components/Settings'
+import { distanceMeters, getCurrentPosition } from './geo'
+import { searchPlaces } from './places'
+import { useStored } from './storage'
+import type { Category, LatLng, Place } from './types'
+
+type Tab = Category | 'saved' | 'map'
+type Sort = 'distance' | 'rating'
+
+const ENV_KEY = (import.meta.env.VITE_GOOGLE_PLACES_KEY as string | undefined) ?? ''
+const DEFAULT_REQ: SearchRequest = { mode: 'nearby', keyword: '', radius: 1000 }
+
+interface Results {
+  places: Place[]
+  origin?: LatLng
+  label: string
+}
+
+export default function App() {
+  const [tab, setTab] = useStored<Tab>('tab', 'food')
+  const [apiKey, setApiKey] = useStored('apiKey', ENV_KEY)
+  const [showPhotos, setShowPhotos] = useStored('showPhotos', false)
+  const [saved, setSaved] = useStored<Place[]>('saved', [])
+  const [lastReq, setLastReq] = useStored<Record<Category, SearchRequest>>('lastReq', {
+    food: DEFAULT_REQ,
+    shopping: DEFAULT_REQ,
+  })
+  const [results, setResults] = useState<Record<Category, Results | null>>({ food: null, shopping: null })
+  const [sort, setSort] = useStored<Sort>('sort', 'distance')
+  const [me, setMe] = useState<LatLng>()
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [sheet, setSheet] = useState<'settings' | 'addTabelog' | null>(null)
+  const [editing, setEditing] = useState<Place | null>(null)
+  const [mapFocus, setMapFocus] = useState<Place>()
+  const [mapFilter, setMapFilter] = useState<'all' | 'food' | 'shopping' | 'saved'>('all')
+  const [savedFilter, setSavedFilter] = useState<'all' | Category>('all')
+
+  const savedIds = useMemo(() => new Set(saved.map((p) => p.id)), [saved])
+
+  const locate = async () => {
+    const pos = await getCurrentPosition()
+    setMe(pos)
+    return pos
+  }
+
+  const toggleSave = (p: Place) =>
+    setSaved((s) => (s.some((x) => x.id === p.id) ? s.filter((x) => x.id !== p.id) : [{ ...p }, ...s]))
+
+  const upsertSaved = (p: Place) =>
+    setSaved((s) => (s.some((x) => x.id === p.id) ? s.map((x) => (x.id === p.id ? p : x)) : [p, ...s]))
+
+  const runSearch = async (category: Category, req: SearchRequest) => {
+    setLastReq((r) => ({ ...r, [category]: req }))
+    if (!apiKey) {
+      setSheet('settings')
+      return
+    }
+    setError('')
+    setLoading(true)
+    try {
+      let origin: LatLng | undefined
+      let center: LatLng | undefined
+      let label: string
+      if (req.mode === 'nearby') {
+        origin = center = await locate()
+        label = 'near you'
+      } else {
+        // Use GPS for walking distance if we already have it; don't prompt.
+        origin = me
+        const known = AREAS.find((a) => `${a.name}, ${a.city}` === req.areaName)
+        center = known?.center
+        label = `in ${req.areaName}`
+      }
+      const places = await searchPlaces({
+        apiKey,
+        category,
+        keyword: req.keyword,
+        center,
+        radiusMeters: req.mode === 'nearby' ? req.radius : 1500,
+        areaName: req.mode === 'area' ? req.areaName : undefined,
+        withPhotos: showPhotos,
+      })
+      // With no GPS in area mode, measure from the area's centre.
+      if (!origin && center) origin = center
+      setResults((r) => ({ ...r, [category]: { places, origin, label } }))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const sorted = (list: Place[], origin?: LatLng) => {
+    const copy = [...list]
+    if (sort === 'rating') {
+      copy.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.ratingCount ?? 0) - (a.ratingCount ?? 0))
+    } else if (origin) {
+      copy.sort((a, b) => distanceMeters(origin, a.location) - distanceMeters(origin, b.location))
+    }
+    return copy
+  }
+
+  const mapPlaces = useMemo(() => {
+    const byId = new Map<string, Place>()
+    for (const r of [results.food, results.shopping]) r?.places.forEach((p) => byId.set(p.id, p))
+    saved.forEach((p) => byId.set(p.id, p))
+    return [...byId.values()]
+  }, [results, saved])
+
+  const exportSaved = () => {
+    const blob = new Blob([JSON.stringify(saved, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `japan-finder-saved-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+  }
+  const importSaved = (json: string) => {
+    try {
+      const list = JSON.parse(json) as Place[]
+      if (!Array.isArray(list)) throw new Error()
+      setSaved((s) => {
+        const ids = new Set(s.map((p) => p.id))
+        return [...s, ...list.filter((p) => p?.id && p.location && !ids.has(p.id))]
+      })
+    } catch {
+      setError('That backup file could not be read.')
+    }
+  }
+
+  const showOnMap = (p: Place) => {
+    setMapFocus(p)
+    setMapFilter('all')
+    setTab('map')
+  }
+
+  const category: Category | null = tab === 'food' || tab === 'shopping' ? tab : null
+  const current = category ? results[category] : null
+  const savedShown = saved.filter((p) => savedFilter === 'all' || p.category === savedFilter)
+
+  return (
+    <div className="app">
+      <header className="top">
+        <h1>
+          {tab === 'food' ? '🍜 Food' : tab === 'shopping' ? '👕 Clothes' : tab === 'saved' ? '♥ Saved' : '🗺️ Map'}
+        </h1>
+        <button className="icon-btn" onClick={() => setSheet('settings')} aria-label="Settings">
+          ⚙︎
+        </button>
+      </header>
+
+      <main className={tab === 'map' ? 'main map-main' : 'main'}>
+        {!apiKey && tab !== 'map' && (
+          <div className="banner">
+            Add your Google Places API key in <button onClick={() => setSheet('settings')}>Settings</button> to
+            start searching.
+          </div>
+        )}
+        {error && (
+          <div className="banner error" onClick={() => setError('')}>
+            {error}
+          </div>
+        )}
+
+        {category && (
+          <>
+            <SearchPanel
+              key={category}
+              category={category}
+              loading={loading}
+              initial={lastReq[category]}
+              onSearch={(r) => runSearch(category, r)}
+            />
+            {current && (
+              <div className="results-head">
+                <span>
+                  {current.places.length} {category === 'food' ? 'restaurants' : 'shops'} {current.label}
+                </span>
+                <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                  <option value="distance">Closest</option>
+                  <option value="rating">Top rated</option>
+                </select>
+              </div>
+            )}
+            {current?.places.length === 0 && <p className="empty">Nothing found. Try a wider radius.</p>}
+            <div className="list">
+              {current &&
+                sorted(current.places, current.origin).map((p) => (
+                  <PlaceCard
+                    key={p.id}
+                    place={savedIds.has(p.id) ? (saved.find((s) => s.id === p.id) ?? p) : p}
+                    origin={current.origin}
+                    saved={savedIds.has(p.id)}
+                    onToggleSave={toggleSave}
+                    apiKey={apiKey}
+                    showPhoto={showPhotos}
+                    onShowOnMap={showOnMap}
+                  />
+                ))}
+            </div>
+            {!current && apiKey && (
+              <p className="empty">
+                {category === 'food'
+                  ? 'Tap Search to see restaurants around you, or pick an area.'
+                  : 'Tap Search to see clothing shops around you, or pick an area.'}
+              </p>
+            )}
+          </>
+        )}
+
+        {tab === 'saved' && (
+          <>
+            <div className="saved-bar">
+              <div className="chips">
+                {(['all', 'food', 'shopping'] as const).map((f) => (
+                  <button
+                    key={f}
+                    className={`chip ${savedFilter === f ? 'on' : ''}`}
+                    onClick={() => setSavedFilter(f)}
+                  >
+                    {f === 'all' ? 'All' : f === 'food' ? 'Food' : 'Clothes'}
+                  </button>
+                ))}
+              </div>
+              <button className="btn primary small" onClick={() => setSheet('addTabelog')} disabled={!apiKey}>
+                + Tabelog link
+              </button>
+            </div>
+            {me === undefined && saved.length > 0 && (
+              <button className="link" onClick={() => locate().catch((e) => setError(e.message))}>
+                Show walking distance from me
+              </button>
+            )}
+            {savedShown.length === 0 && (
+              <p className="empty">Tap ♡ on a place to save it, or add a restaurant from a Tabelog link.</p>
+            )}
+            <div className="list">
+              {(me
+                ? [...savedShown].sort((a, b) => distanceMeters(me, a.location) - distanceMeters(me, b.location))
+                : savedShown
+              ).map((p) => (
+                <PlaceCard
+                  key={p.id}
+                  place={p}
+                  origin={me}
+                  saved
+                  onToggleSave={toggleSave}
+                  apiKey={apiKey}
+                  showPhoto={showPhotos}
+                  onShowOnMap={showOnMap}
+                  onEditNote={setEditing}
+                />
+              ))}
+            </div>
+          </>
+        )}
+
+        {tab === 'map' && (
+          <MapView
+            places={mapPlaces}
+            savedIds={savedIds}
+            me={me}
+            focus={mapFocus}
+            onToggleSave={toggleSave}
+            onLocate={() => {
+              setMapFocus(undefined)
+              locate().catch((e) => setError(e.message))
+            }}
+            filter={mapFilter}
+            setFilter={(f) => {
+              setMapFocus(undefined)
+              setMapFilter(f)
+            }}
+          />
+        )}
+      </main>
+
+      <nav className="tabs">
+        {(
+          [
+            ['food', '🍜', 'Food'],
+            ['shopping', '👕', 'Clothes'],
+            ['map', '🗺️', 'Map'],
+            ['saved', '♥', 'Saved'],
+          ] as const
+        ).map(([t, icon, label]) => (
+          <button
+            key={t}
+            className={tab === t ? 'on' : ''}
+            onClick={() => {
+              if (t === 'map') setMapFocus(undefined)
+              setTab(t)
+            }}
+          >
+            <span className="tab-icon">{icon}</span>
+            {label}
+            {t === 'saved' && saved.length > 0 && <span className="badge">{saved.length}</span>}
+          </button>
+        ))}
+      </nav>
+
+      {sheet === 'settings' && (
+        <Settings
+          apiKey={apiKey}
+          setApiKey={setApiKey}
+          showPhotos={showPhotos}
+          setShowPhotos={setShowPhotos}
+          savedCount={saved.length}
+          onExport={exportSaved}
+          onImport={importSaved}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet === 'addTabelog' && (
+        <AddTabelog
+          apiKey={apiKey}
+          near={me}
+          onAdd={(p) => upsertSaved(p)}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {editing && <EditSaved place={editing} onSave={upsertSaved} onClose={() => setEditing(null)} />}
+    </div>
+  )
+}

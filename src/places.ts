@@ -1,0 +1,177 @@
+import type { Category, LatLng, Place } from './types'
+
+const BASE = 'https://places.googleapis.com/v1'
+
+const FIELDS = [
+  'places.id',
+  'places.displayName',
+  'places.formattedAddress',
+  'places.location',
+  'places.rating',
+  'places.userRatingCount',
+  'places.priceLevel',
+  'places.primaryTypeDisplayName',
+  'places.currentOpeningHours.openNow',
+  'places.googleMapsUri',
+]
+
+const TYPES: Record<Category, string[]> = {
+  food: ['restaurant'],
+  shopping: ['clothing_store', 'shoe_store'],
+}
+
+const PRICE: Record<string, number> = {
+  PRICE_LEVEL_FREE: 0,
+  PRICE_LEVEL_INEXPENSIVE: 1,
+  PRICE_LEVEL_MODERATE: 2,
+  PRICE_LEVEL_EXPENSIVE: 3,
+  PRICE_LEVEL_VERY_EXPENSIVE: 4,
+}
+
+interface ApiPlace {
+  id: string
+  displayName?: { text: string }
+  formattedAddress?: string
+  location?: { latitude: number; longitude: number }
+  rating?: number
+  userRatingCount?: number
+  priceLevel?: string
+  primaryTypeDisplayName?: { text: string }
+  currentOpeningHours?: { openNow?: boolean }
+  googleMapsUri?: string
+  photos?: { name: string }[]
+}
+
+export interface SearchOptions {
+  apiKey: string
+  category: Category
+  /** Free text like "ramen" or "vintage". Optional. */
+  keyword?: string
+  /** Search around a point (GPS or an area's centre) */
+  center?: LatLng
+  radiusMeters?: number
+  /** Search an area by name, e.g. "Shinjuku, Tokyo" */
+  areaName?: string
+  withPhotos?: boolean
+  language?: string
+}
+
+async function call(path: string, apiKey: string, fieldMask: string, body: unknown) {
+  const res = await fetch(`${BASE}/${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': apiKey,
+      'X-Goog-FieldMask': fieldMask,
+    },
+    body: JSON.stringify(body),
+  })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const msg = json?.error?.message || `Google Places error ${res.status}`
+    throw new Error(msg)
+  }
+  return (json.places ?? []) as ApiPlace[]
+}
+
+function toPlace(p: ApiPlace, category: Category): Place | null {
+  if (!p.location) return null
+  return {
+    id: p.id,
+    name: p.displayName?.text ?? 'Unnamed',
+    address: p.formattedAddress ?? '',
+    location: { lat: p.location.latitude, lng: p.location.longitude },
+    category,
+    rating: p.rating,
+    ratingCount: p.userRatingCount,
+    priceLevel: p.priceLevel ? PRICE[p.priceLevel] : undefined,
+    typeLabel: p.primaryTypeDisplayName?.text,
+    openNow: p.currentOpeningHours?.openNow,
+    mapsUrl: p.googleMapsUri,
+    photoName: p.photos?.[0]?.name,
+  }
+}
+
+export async function searchPlaces(o: SearchOptions): Promise<Place[]> {
+  const fields = [...FIELDS, ...(o.withPhotos ? ['places.photos'] : [])].join(',')
+  const language = o.language ?? 'en'
+  const radius = Math.min(o.radiusMeters ?? 1000, 50000)
+  const circle = o.center
+    ? { circle: { center: { latitude: o.center.lat, longitude: o.center.lng }, radius } }
+    : undefined
+
+  let raw: ApiPlace[]
+  const keyword = o.keyword?.trim()
+
+  if (!keyword && !o.areaName && circle) {
+    // Plain "what's around me": Nearby Search ranked by distance.
+    raw = await call('places:searchNearby', o.apiKey, fields, {
+      includedTypes: TYPES[o.category],
+      maxResultCount: 20,
+      rankPreference: 'DISTANCE',
+      locationRestriction: circle,
+      languageCode: language,
+      regionCode: 'JP',
+    })
+  } else {
+    // Keyword and/or area name: Text Search.
+    const what = keyword || (o.category === 'food' ? 'restaurants' : 'clothing stores')
+    const textQuery = o.areaName ? `${what} in ${o.areaName}` : what
+    const body: Record<string, unknown> = {
+      textQuery,
+      pageSize: 20,
+      languageCode: language,
+      regionCode: 'JP',
+    }
+    // Text Search only accepts a single includedType.
+    if (o.category === 'food') body.includedType = 'restaurant'
+    if (circle) {
+      if (o.areaName) body.locationBias = circle
+      else {
+        body.locationRestriction = {
+          rectangle: boundsAround(o.center!, radius),
+        }
+        body.rankPreference = 'DISTANCE'
+      }
+    }
+    raw = await call('places:searchText', o.apiKey, fields, body)
+  }
+
+  return raw.map((p) => toPlace(p, o.category)).filter((p): p is Place => p !== null)
+}
+
+/** Text Search restrictions must be rectangles. */
+function boundsAround(c: LatLng, radius: number) {
+  const dLat = radius / 111320
+  const dLng = radius / (111320 * Math.cos((c.lat * Math.PI) / 180))
+  return {
+    low: { latitude: c.lat - dLat, longitude: c.lng - dLng },
+    high: { latitude: c.lat + dLat, longitude: c.lng + dLng },
+  }
+}
+
+/** Find one place by name, used when saving a pasted Tabelog link. */
+export async function findPlaceByName(
+  apiKey: string,
+  name: string,
+  category: Category,
+  near?: LatLng,
+): Promise<Place[]> {
+  const body: Record<string, unknown> = {
+    textQuery: name,
+    pageSize: 5,
+    languageCode: 'en',
+    regionCode: 'JP',
+  }
+  if (near) {
+    body.locationBias = {
+      circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 50000 },
+    }
+  }
+  const raw = await call('places:searchText', apiKey, FIELDS.join(','), body)
+  return raw.map((p) => toPlace(p, category)).filter((p): p is Place => p !== null)
+}
+
+export function photoUrl(photoName: string, apiKey: string, width = 400): string {
+  return `${BASE}/${photoName}/media?maxWidthPx=${width}&key=${encodeURIComponent(apiKey)}`
+}
