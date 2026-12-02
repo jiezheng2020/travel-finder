@@ -1,5 +1,5 @@
 import { FOOD_JA } from './areas'
-import type { LatLng, Place } from './types'
+import type { Place } from './types'
 
 /**
  * Tabelog has no public API and blocks automated lookups, so the app cannot
@@ -36,17 +36,23 @@ export function tabelogUrl(p: Place): string {
   return p.tabelogUrl || tabelogLookupUrl(p)
 }
 
-/** Open Tabelog's own listing for a spot or an area, to browse what it has there. */
-export function tabelogBrowseUrl(o: { center?: LatLng; areaJa?: string; keyword?: string }): string {
-  const params: Record<string, string> = {}
+/**
+ * Open Tabelog's own listing for an area, to browse what it has there.
+ *
+ * Where Tabelog's page for the area is known, link to it. Otherwise put the
+ * area's Japanese name into the keyword search: Tabelog matches keywords
+ * against each restaurant's name and details (address, nearest station), which
+ * narrows the list to that area. Tabelog's separate area box only accepts
+ * areas picked from its own menu, so it can't be filled in from a link.
+ */
+export function tabelogBrowseUrl(o: { areaJa: string; areaPath?: string; keyword?: string }): string {
   const kw = o.keyword?.trim()
-  if (kw) params.sk = FOOD_JA[kw.toLowerCase()] ?? kw
-  if (o.areaJa) params.sa = o.areaJa
-  else if (o.center) {
-    params.lat = o.center.lat.toFixed(6)
-    params.lon = o.center.lng.toFixed(6)
+  const kwJa = kw ? (FOOD_JA[kw.toLowerCase()] ?? kw) : ''
+  if (o.areaPath) {
+    const base = `https://tabelog.com/${o.areaPath}/rstLst/`
+    return kwJa ? `${base}?${new URLSearchParams({ sk: kwJa, sw: kwJa }).toString()}` : base
   }
-  return tabelogQuery(params)
+  return tabelogQuery({ sk: [o.areaJa, kwJa].filter(Boolean).join(' ') })
 }
 
 export function directionsUrl(p: Place): string {

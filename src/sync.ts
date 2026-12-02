@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { cloudEnabled, firebaseConfig, useEmulator } from './firebaseConfig'
 import type { Place } from './types'
+import { confirmSent, setAccountUsage, setUsageFlusher, takePending, type Counts } from './usage'
 
 /** What is kept in the cloud for each account. */
 interface CloudDoc {
@@ -131,7 +132,10 @@ export function useCloudSync(local: Local) {
           // Our own upload is on its way and will replace this snapshot.
           if (dirty.current) return
           const l = localRef.current
-          const remote = snap.data() as Partial<CloudDoc> | undefined
+          const remote = snap.data() as
+            | (Partial<CloudDoc> & { usage?: { month?: string; counts?: Partial<Counts> } })
+            | undefined
+          setAccountUsage(remote?.usage)
           let next: CloudDoc
           if (!ready.current) {
             // First sync on this device: keep everything from both sides.
@@ -174,6 +178,36 @@ export function useCloudSync(local: Local) {
     }
   }, [user])
 
+  // Usage counters: add this device's new requests to the account's monthly total.
+  useEffect(() => {
+    if (!user) return
+    let busy = false
+    const flush = async () => {
+      const sent = takePending()
+      if (!sent || busy) return
+      busy = true
+      try {
+        const { store, db } = await fb()
+        const inc: Record<string, unknown> = {}
+        for (const [k, n] of Object.entries(sent.counts)) if (n > 0) inc[k] = store.increment(n)
+        const ref = store.doc(db, 'users', user.uid)
+        // A transaction so a new month starts from zero instead of adding to last month.
+        await store.runTransaction(db, async (tx) => {
+          const cur = (await tx.get(ref)).data()?.usage as { month?: string } | undefined
+          if (cur?.month === sent.month) tx.set(ref, { usage: { counts: inc } }, { merge: true })
+          else tx.set(ref, { usage: { month: sent.month, counts: sent.counts } }, { merge: true })
+        })
+        confirmSent(sent)
+      } catch {
+        /* stays pending; the next request retries */
+      } finally {
+        busy = false
+      }
+    }
+    setUsageFlusher(flush)
+    return () => setUsageFlusher(undefined)
+  }, [user])
+
   // Device -> cloud.
   const { saved, apiKey, showPhotos } = local
   useEffect(() => {
@@ -189,10 +223,12 @@ export function useCloudSync(local: Local) {
       try {
         const { store, db } = await fb()
         lastCloud.current = mine
-        await store.setDoc(store.doc(db, 'users', user.uid), {
-          ...mine,
-          updatedAt: store.serverTimestamp(),
-        })
+        // merge: the document also holds this month's usage counters.
+        await store.setDoc(
+          store.doc(db, 'users', user.uid),
+          { ...mine, updatedAt: store.serverTimestamp() },
+          { merge: true },
+        )
         dirty.current = false
         setStatus('synced')
         setError('')

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { getUsage } from '../usage'
+import { useEffect, useState } from 'react'
+import { FREE, LABEL, LIMIT, getUsage, onUsageChange, type UsageKind } from '../usage'
 import type { CloudSync } from '../sync'
 import { Account } from './Account'
 
@@ -25,7 +25,9 @@ export function Settings({
   cloud: CloudSync
 }) {
   const [key, setKey] = useState(apiKey)
-  const usage = getUsage()
+  const [usage, setUsage] = useState(getUsage)
+  useEffect(() => onUsageChange(() => setUsage(getUsage())), [])
+  const [allowPaid, setAllowPaid] = useState(() => localStorage.getItem('allowPaid') === 'true')
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
@@ -47,13 +49,38 @@ export function Settings({
         </p>
         <label className="toggle">
           <input type="checkbox" checked={showPhotos} onChange={(e) => setShowPhotos(e.target.checked)} />
-          Show photos (each photo counts against the free Google quota)
+          Load photos automatically (off: tap a card to load its photo)
         </label>
-        <label className="label">Google usage today (this device)</label>
+        <label className="label">Google usage this month</label>
+        <div className="usage">
+          {(Object.keys(LABEL) as UsageKind[]).map((k) => (
+            <div key={k} className="usage-row">
+              <span>{LABEL[k]}</span>
+              <span className={usage[k] >= LIMIT[k] ? 'error' : ''}>
+                {usage[k].toLocaleString()} / {FREE[k].toLocaleString()}
+              </span>
+              <div className="usage-bar">
+                <i style={{ width: `${Math.min(100, (usage[k] / FREE[k]) * 100)}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
         <p className="hint">
-          {usage.search} searches · {usage.photo} photos · {usage.lookup} Tabelog name lookups. Repeating a
-          search you ran in the last 30 minutes is free.
+          The second number is Google's free monthly allowance. The app stops just before it, so you are not
+          charged. {cloud.user ? 'Counted across all your signed-in devices.' : 'Counted on this device.'}{' '}
+          Resets on the 1st.
         </p>
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={allowPaid}
+            onChange={(e) => {
+              setAllowPaid(e.target.checked)
+              localStorage.setItem('allowPaid', String(e.target.checked))
+            }}
+          />
+          Keep working past the free allowance (Google will bill you)
+        </label>
         <label className="label">Saved places ({savedCount})</label>
         <div className="row">
           <button className="btn" onClick={onExport}>

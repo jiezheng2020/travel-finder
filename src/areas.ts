@@ -5,12 +5,14 @@ export interface Area {
   city: string
   /** Japanese name, used when searching on Tabelog */
   ja: string
+  /** Path of Tabelog's own page for this area, once confirmed to be right */
+  tabelog?: string
   center: LatLng
 }
 
 /** Quick picks. Any other area can be typed in. */
 export const AREAS: Area[] = [
-  { name: 'Shinjuku', ja: '新宿', city: 'Tokyo', center: { lat: 35.6909, lng: 139.7003 } },
+  { name: 'Shinjuku', ja: '新宿', tabelog: 'tokyo/A1304/A130401', city: 'Tokyo', center: { lat: 35.6909, lng: 139.7003 } },
   { name: 'Shibuya', ja: '渋谷', city: 'Tokyo', center: { lat: 35.658, lng: 139.7016 } },
   { name: 'Harajuku', ja: '原宿', city: 'Tokyo', center: { lat: 35.6702, lng: 139.7027 } },
   { name: 'Ginza', ja: '銀座', city: 'Tokyo', center: { lat: 35.6717, lng: 139.765 } },

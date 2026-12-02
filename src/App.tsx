@@ -32,12 +32,14 @@ interface Results {
   reused?: boolean
   /** Tabelog's own listing for the same search (food only) */
   tabelogBrowse?: string
+  tabelogLabel?: string
 }
 
 export default function App() {
   const [tab, setTab] = useStored<Tab>('tab', 'food')
   const [apiKey, setApiKey] = useStored('apiKey', ENV_KEY)
-  const [showPhotos, setShowPhotos] = useStored('showPhotos', false)
+  // Whether photos load without a tap. Off by default: every photo is a billed request.
+  const [showPhotos, setShowPhotos] = useStored('autoPhotos', false)
   const [saved, setSaved] = useStored<Place[]>('saved', [])
   const [lastReq, setLastReq] = useStored<Record<Category, SearchRequest>>('lastReq', {
     food: DEFAULT_REQ,
@@ -63,7 +65,14 @@ export default function App() {
   const [mapFilter, setMapFilter] = useState<'all' | 'food' | 'shopping' | 'saved'>('all')
   const [savedFilter, setSavedFilter] = useState<'all' | Category>('all')
 
-  const cloud = useCloudSync({ saved, apiKey, showPhotos, setSaved, setApiKey, setShowPhotos })
+  const cloud = useCloudSync({
+    saved,
+    apiKey,
+    showPhotos: false, // no longer synced; kept so older account documents stay valid
+    setSaved,
+    setApiKey,
+    setShowPhotos: () => {},
+  })
 
   const [guest, setGuest] = useStored('guest', false)
   const [skipKey, setSkipKey] = useState(false)
@@ -115,7 +124,6 @@ export default function App() {
         req.mode,
         req.mode === 'area' ? req.areaName : [center!.lat.toFixed(3), center!.lng.toFixed(3), req.radius],
         req.keyword.trim().toLowerCase(),
-        showPhotos,
       ])
       const hit = searchCache.current.get(cacheKey)
       if (!force && hit && Date.now() - hit.at < CACHE_MS) {
@@ -129,20 +137,23 @@ export default function App() {
         center,
         radiusMeters: req.mode === 'nearby' ? req.radius : 1500,
         areaName: req.mode === 'area' ? req.areaName : undefined,
-        withPhotos: showPhotos,
       })
       // With no GPS in area mode, measure from the area's centre.
       if (!origin && center) origin = center
-      const known = AREAS.find((a) => `${a.name}, ${a.city}` === req.areaName)
+      // Tabelog link for the same place: the chosen area, or the preset area you are standing in.
+      const area =
+        req.mode === 'area'
+          ? AREAS.find((a) => `${a.name}, ${a.city}` === req.areaName)
+          : AREAS.map((a) => ({ a, d: distanceMeters(center!, a.center) }))
+              .filter((x) => x.d < 2000)
+              .sort((x, y) => x.d - y.d)[0]?.a
+      const areaJa = area?.ja ?? (req.mode === 'area' ? req.areaName : undefined)
       const tabelogBrowse =
-        category === 'food'
-          ? tabelogBrowseUrl({
-              center: req.mode === 'nearby' ? center : undefined,
-              areaJa: req.mode === 'area' ? (known?.ja ?? req.areaName) : undefined,
-              keyword: req.keyword,
-            })
+        category === 'food' && areaJa
+          ? tabelogBrowseUrl({ areaJa, areaPath: area?.tabelog, keyword: req.keyword })
           : undefined
-      const res: Results = { places, origin, label, tabelogBrowse, more, cacheKey }
+      const tabelogLabel = area ? `in ${area.name}` : label
+      const res: Results = { places, origin, label, tabelogBrowse, tabelogLabel, more, cacheKey }
       searchCache.current.set(cacheKey, { at: Date.now(), res })
       setResults((r) => ({ ...r, [category]: res }))
     } catch (e) {
@@ -163,7 +174,7 @@ export default function App() {
     setError('')
     setLoading(true)
     try {
-      const next = await searchMore(apiKey, cur.more, category, showPhotos)
+      const next = await searchMore(apiKey, cur.more, category)
       setResults((r) => {
         const now = r[category]
         if (!now) return r
@@ -197,7 +208,7 @@ export default function App() {
     setError('')
     setLoading(true)
     try {
-      const found = await Promise.all(categories.map((c) => searchBounds(apiKey, c, bounds, showPhotos)))
+      const found = await Promise.all(categories.map((c) => searchBounds(apiKey, c, bounds)))
       searchedAreas.current.add(areaKey)
       setResults((r) => {
         const out = { ...r }
@@ -324,7 +335,7 @@ export default function App() {
             )}
             {current?.tabelogBrowse && (
               <a className="browse-tabelog" href={current.tabelogBrowse} target="_blank" rel="noreferrer">
-                Browse Tabelog's own list {current.label} ›
+                Browse Tabelog's own list {current.tabelogLabel ?? current.label} ›
               </a>
             )}
             {current?.places.length === 0 && <p className="empty">Nothing found. Try a wider radius.</p>}

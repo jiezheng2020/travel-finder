@@ -1,5 +1,5 @@
 import type { Category, LatLng, Place } from './types'
-import { bumpUsage } from './usage'
+import { bumpUsage, canUse, LimitError } from './usage'
 
 const BASE = 'https://places.googleapis.com/v1'
 
@@ -68,7 +68,9 @@ export class QuotaError extends Error {
 }
 
 async function call(path: string, apiKey: string, fieldMask: string, body: unknown) {
-  bumpUsage('search')
+  const kind = path.endsWith('searchNearby') ? 'nearby' : 'text'
+  if (!canUse(kind)) throw new LimitError(kind)
+  bumpUsage(kind)
   const res = await fetch(`${BASE}/${path}`, {
     method: 'POST',
     headers: {
@@ -120,7 +122,7 @@ export interface SearchResult {
 
 /** `paged` adds the next-page token, which only Text Search responses have. */
 const fieldMask = (withPhotos?: boolean, paged = true) =>
-  [...FIELDS, ...(withPhotos ? ['places.photos'] : []), ...(paged ? ['nextPageToken'] : [])].join(',')
+  [...FIELDS, ...(withPhotos === false ? [] : ['places.photos']), ...(paged ? ['nextPageToken'] : [])].join(',')
 
 const convert = (raw: ApiPlace[] | undefined, category: Category) =>
   (raw ?? []).map((p) => toPlace(p, category)).filter((p): p is Place => p !== null)
@@ -142,6 +144,17 @@ export async function searchPlaces(o: SearchOptions): Promise<SearchResult> {
     ? { circle: { center: { latitude: o.center.lat, longitude: o.center.lng }, radius } }
     : undefined
   const keyword = o.keyword?.trim()
+
+  if (!keyword && !o.areaName && circle && !canUse('nearby') && canUse('text')) {
+    // Near-me allowance is used up but text searches remain: same spot, other request type.
+    const body = textBody(o.category, DEFAULT_QUERY[o.category], language)
+    body.locationRestriction = { rectangle: boundsAround(o.center!, radius) }
+    const json = await call('places:searchText', o.apiKey, fields, body)
+    return {
+      places: convert(json.places, o.category),
+      more: json.nextPageToken ? { body, token: json.nextPageToken, pagesLeft: 2 } : undefined,
+    }
+  }
 
   if (!keyword && !o.areaName && circle) {
     // Plain "what's around me": Nearby Search ranked by distance. It returns at

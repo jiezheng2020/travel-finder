@@ -1,8 +1,7 @@
 import type { LatLng, Place } from '../types'
 import { distanceMeters, formatDistance, walkMinutes } from '../geo'
 import { directionsUrl, tabelogUrl, tabelogViaGoogleUrl } from '../links'
-import { photoUrl } from '../places'
-import { bumpUsage } from '../usage'
+import { Photo } from './Photo'
 
 interface Props {
   place: Place
@@ -10,6 +9,7 @@ interface Props {
   saved: boolean
   onToggleSave: (p: Place) => void
   apiKey?: string
+  /** Load the photo without waiting for a tap */
   showPhoto?: boolean
   onShowOnMap?: (p: Place) => void
   onEditNote?: (p: Place) => void
@@ -28,16 +28,8 @@ export function PlaceCard({
   const dist = origin ? distanceMeters(origin, p.location) : undefined
   return (
     <article className="card">
-      {showPhoto && apiKey && p.photoName && (
-        <img
-          className="card-photo"
-          src={photoUrl(p.photoName, apiKey)}
-          alt=""
-          loading="lazy"
-          onLoad={() => bumpUsage('photo')}
-          // Out of quota or a removed photo: drop the frame instead of a broken image.
-          onError={(e) => (e.currentTarget.style.display = 'none')}
-        />
+      {apiKey && p.photoName && (
+        <Photo placeId={p.id} photoName={p.photoName} apiKey={apiKey} auto={showPhoto} />
       )}
       <div className="card-body">
         <div className="card-head">

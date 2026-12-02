@@ -179,3 +179,11 @@ textarea.input { resize: vertical; }
 .map-preview a.btn { color: var(--text); }
 .map-preview a.btn.tabelog { color: #1c1917; }
 .link.refresh { padding: 0 0 0 8px; font-size: 13px; }
+.photo-tap {
+  display: block; width: 100%; border: 0; border-bottom: 1px solid var(--line); background: var(--accent-soft);
+  color: var(--text); padding: 9px; font-size: 13px; cursor: pointer;
+}
+.usage { display: flex; flex-direction: column; gap: 8px; }
+.usage-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; }
+.usage-bar { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.usage-bar i { display: block; height: 100%; background: var(--accent); }

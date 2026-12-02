@@ -41,11 +41,13 @@
             var key = JSON.parse(localStorage.getItem('apiKey') || '""')
             if (!key || !id) throw new Error('no key')
             try {
-              var day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
-              var u = JSON.parse(localStorage.getItem('usage') || 'null')
-              if (!u || u.date !== day) u = { date: day, search: 0, lookup: 0, photo: 0 }
-              u.lookup = (u.lookup || 0) + 1
-              localStorage.setItem('usage', JSON.stringify(u))
+              // Count this lookup toward the month's usage shown in Settings.
+              var month = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }).slice(0, 7)
+              var u = JSON.parse(localStorage.getItem('usageMonth') || 'null')
+              if (!u || u.month !== month) u = { month: month, base: {}, pending: {} }
+              u.pending = u.pending || {}
+              u.pending.lookup = (u.pending.lookup || 0) + 1
+              localStorage.setItem('usageMonth', JSON.stringify(u))
             } catch (e) {}
             var res = await fetch('https://places.googleapis.com/v1/places/' + encodeURIComponent(id) + '?languageCode=ja', {
               headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'displayName' },
