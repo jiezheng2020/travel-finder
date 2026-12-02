@@ -10,6 +10,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
+      // tabelog.html is its own page; don't let the app shell answer for it.
+      workbox: { navigateFallbackDenylist: [/tabelog\.html/] },
       manifest: {
         name: 'Japan Finder',
         short_name: 'Japan Finder',

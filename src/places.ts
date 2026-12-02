@@ -13,7 +13,6 @@ const FIELDS = [
   'places.primaryTypeDisplayName',
   'places.currentOpeningHours.openNow',
   'places.googleMapsUri',
-  'places.nationalPhoneNumber',
 ]
 
 const TYPES: Record<Category, string[]> = {

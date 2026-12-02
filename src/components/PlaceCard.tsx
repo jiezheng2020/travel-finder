@@ -1,6 +1,6 @@
 import type { LatLng, Place } from '../types'
 import { distanceMeters, formatDistance, walkMinutes } from '../geo'
-import { directionsUrl, tabelogDirectUrl, tabelogUrl, tabelogViaGoogleUrl } from '../links'
+import { directionsUrl, tabelogUrl, tabelogViaGoogleUrl } from '../links'
 import { photoUrl } from '../places'
 
 interface Props {
@@ -68,7 +68,7 @@ export function PlaceCard({
               {p.tabelogUrl ? 'Tabelog ✓' : 'Tabelog'}
             </a>
           )}
-          {p.category === 'food' && !p.tabelogUrl && tabelogDirectUrl(p) && (
+          {p.category === 'food' && !p.tabelogUrl && (
             <a className="btn" href={tabelogViaGoogleUrl(p)} target="_blank" rel="noreferrer">
               via Google
             </a>

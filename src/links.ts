@@ -16,12 +16,13 @@ function tabelogQuery(params: Record<string, string>): string {
 }
 
 /**
- * Tabelog's keyword search matches phone numbers, and a phone number points
- * at exactly one restaurant whatever language its name is written in.
- * Returns null when Google has no phone number for the place.
+ * Tabelog's search matches names as written in Japanese, which the result
+ * list doesn't have. tabelog.html looks up the place's Japanese name (one
+ * small Google request, cached) and forwards to Tabelog's search for it.
  */
-export function tabelogDirectUrl(p: Place): string | null {
-  return p.phone ? tabelogQuery({ sk: p.phone.trim() }) : null
+export function tabelogLookupUrl(p: Place): string {
+  const q = new URLSearchParams({ id: p.id, name: p.name })
+  return `./tabelog.html?${q.toString()}`
 }
 
 /** Fallback: a Google search limited to tabelog.com. */
@@ -32,7 +33,7 @@ export function tabelogViaGoogleUrl(p: Place): string {
 }
 
 export function tabelogUrl(p: Place): string {
-  return p.tabelogUrl || tabelogDirectUrl(p) || tabelogViaGoogleUrl(p)
+  return p.tabelogUrl || tabelogLookupUrl(p)
 }
 
 /** Open Tabelog's own listing for a spot or an area, to browse what it has there. */
