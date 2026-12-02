@@ -17,7 +17,7 @@ locations come from the **Google Places API**, and Tabelog is one tap away:
 
 ## Install on your phone
 
-1. Open the app URL in Safari (iPhone) or Chrome (Android).
+1. Open <https://jiezheng2020.github.io/travel-finder/> in Safari (iPhone) or Chrome (Android).
 2. iPhone: Share → **Add to Home Screen**. Android: menu → **Install app**.
 3. Open it from the home screen, tap ⚙︎ and paste your Google API key.
 4. Allow location when asked.
@@ -30,7 +30,7 @@ locations come from the **Google Places API**, and Tabelog is one tap away:
 3. APIs & Services → Library → enable **Places API (New)**.
 4. APIs & Services → Credentials → **Create credentials → API key**.
 5. Restrict the key: *Application restrictions* → **Websites**, add the app's URL
-   (e.g. `https://<you>.github.io/*`); *API restrictions* → **Places API (New)** only.
+   (`https://jiezheng2020.github.io/*`); *API restrictions* → **Places API (New)** only.
 6. Paste the key into the app's Settings. It is stored only on your phone.
 
 Photos are off by default (Settings) because they use extra quota.
