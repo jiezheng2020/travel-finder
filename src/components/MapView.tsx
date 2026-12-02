@@ -1,29 +1,156 @@
-import { useEffect, useRef } from 'react'
+/// <reference types="leaflet.markercluster" />
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet'
+import '../leafletGlobal'
+import 'leaflet.markercluster'
+import 'leaflet.markercluster/dist/MarkerCluster.css'
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import type { Bounds } from '../places'
+import { useStored } from '../storage'
 import type { Category, LatLng, Place } from '../types'
-import { directionsUrl, tabelogUrl } from '../links'
-import { distanceMeters, formatDistance } from '../geo'
+import { PlaceCard } from './PlaceCard'
 
 const TOKYO: LatLng = { lat: 35.6812, lng: 139.7671 }
 
-function pin(color: string, saved: boolean) {
+/* ---------- Map styles ---------- */
+
+/**
+ * OpenFreeMap styles are free, need no key, and are drawn on the device, so
+ * their labels can be switched to English. "local" is the classic
+ * OpenStreetMap map with labels in the local language.
+ */
+const STYLES = [
+  { id: 'liberty', label: 'Streets' },
+  { id: 'bright', label: 'Bright' },
+  { id: 'positron', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+  { id: 'local', label: 'Local labels (日本語)' },
+] as const
+type StyleId = (typeof STYLES)[number]['id']
+
+const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+const OFM_ATTR = `<a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> ${OSM_ATTR}`
+
+/** Prefer English names, then romanised ones, then whatever the place is called locally. */
+const ENGLISH_LABEL = ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']]
+
+interface StyleJson {
+  layers: { type: string; layout?: Record<string, unknown> }[]
+}
+
+function withEnglishLabels(style: StyleJson): StyleJson {
+  for (const layer of style.layers) {
+    const field = layer.layout?.['text-field']
+    // Leave road numbers and the like alone; only rewrite name labels.
+    if (layer.type === 'symbol' && field && JSON.stringify(field).includes('name')) {
+      layer.layout!['text-field'] = ENGLISH_LABEL
+    }
+  }
+  return style
+}
+
+function VectorBase({ styleId, onFail }: { styleId: string; onFail: () => void }) {
+  const map = useMap()
+  const fail = useRef(onFail)
+  fail.current = onFail
+  useEffect(() => {
+    let layer: L.Layer | undefined
+    let cancelled = false
+    ;(async () => {
+      try {
+        const [style] = await Promise.all([
+          fetch(`https://tiles.openfreemap.org/styles/${styleId}`).then((r) => {
+            if (!r.ok) throw new Error('style')
+            return r.json() as Promise<StyleJson>
+          }),
+          import('maplibre-gl/dist/maplibre-gl.css'),
+          import('@maplibre/maplibre-gl-leaflet'),
+        ])
+        if (cancelled) return
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        layer = (L as any).maplibreGL({ style: withEnglishLabels(style), attribution: OFM_ATTR }) as L.Layer
+        layer.addTo(map)
+      } catch {
+        if (!cancelled) fail.current() // no WebGL or offline: fall back to the classic map
+      }
+    })()
+    return () => {
+      cancelled = true
+      if (layer) map.removeLayer(layer)
+    }
+  }, [map, styleId])
+  return null
+}
+
+/* ---------- Pins and clusters ---------- */
+
+function pin(color: string, saved: boolean, selected: boolean) {
   return L.divIcon({
-    className: 'pin',
-    html: `<span style="background:${color}"><i>${saved ? "♥" : ""}</i></span>`,
+    className: `pin ${selected ? 'selected' : ''}`,
+    html: `<span style="background:${color}"><i>${saved ? '♥' : ''}</i></span>`,
     iconSize: [26, 26],
     iconAnchor: [13, 26],
-    popupAnchor: [0, -24],
   })
 }
-const ICONS = {
-  food: pin('#c2410c', false),
-  foodSaved: pin('#c2410c', true),
-  shopping: pin('#4f46e5', false),
-  shoppingSaved: pin('#4f46e5', true),
+const COLORS: Record<Category, string> = { food: '#c2410c', shopping: '#4f46e5' }
+
+function Pins({
+  places,
+  savedIds,
+  selectedId,
+  onSelect,
+}: {
+  places: Place[]
+  savedIds: Set<string>
+  selectedId?: string
+  onSelect: (p: Place) => void
+}) {
+  const map = useMap()
+  const select = useRef(onSelect)
+  select.current = onSelect
+  const group = useMemo(
+    () =>
+      L.markerClusterGroup({
+        showCoverageOnHover: false,
+        maxClusterRadius: 44,
+        disableClusteringAtZoom: 17,
+        spiderfyOnMaxZoom: true,
+        iconCreateFunction: (c) => {
+          const n = c.getChildCount()
+          const size = n < 10 ? 34 : n < 50 ? 40 : 46
+          return L.divIcon({
+            className: 'cluster',
+            html: `<span>${n}</span>`,
+            iconSize: [size, size],
+          })
+        },
+      }),
+    [],
+  )
+  useEffect(() => {
+    group.addTo(map)
+    return () => {
+      map.removeLayer(group)
+    }
+  }, [map, group])
+
+  useEffect(() => {
+    group.clearLayers()
+    group.addLayers(
+      places.map((p) =>
+        L.marker([p.location.lat, p.location.lng], {
+          icon: pin(COLORS[p.category], savedIds.has(p.id), p.id === selectedId),
+          zIndexOffset: p.id === selectedId ? 500 : 0,
+          title: p.name,
+        }).on('click', () => select.current(p)),
+      ),
+    )
+  }, [group, places, savedIds, selectedId])
+  return null
 }
+
+/* ---------- Framing ---------- */
 
 /** Frames the pins when the map opens or the filter changes, not on every new result. */
 function Fit({ points, focus, fitKey }: { points: LatLng[]; focus?: LatLng; fitKey: string }) {
@@ -43,13 +170,83 @@ function Fit({ points, focus, fitKey }: { points: LatLng[]; focus?: LatLng; fitK
   return null
 }
 
+/* ---------- Follow me ---------- */
+
+type OrientationEvt = DeviceOrientationEvent & { webkitCompassHeading?: number }
+
+/** Compass heading in degrees clockwise from north, when the device offers one. */
+function useHeading(active: boolean) {
+  const [heading, setHeading] = useState<number>()
+  useEffect(() => {
+    if (!active) return
+    const on = (e: Event) => {
+      const o = e as OrientationEvt
+      let h: number | undefined
+      if (typeof o.webkitCompassHeading === 'number') h = o.webkitCompassHeading
+      else if (o.absolute && typeof o.alpha === 'number') h = 360 - o.alpha
+      if (h !== undefined) setHeading(Math.round(h / 5) * 5)
+    }
+    window.addEventListener('deviceorientationabsolute', on)
+    window.addEventListener('deviceorientation', on)
+    return () => {
+      window.removeEventListener('deviceorientationabsolute', on)
+      window.removeEventListener('deviceorientation', on)
+    }
+  }, [active])
+  return active ? heading : undefined
+}
+
+function meIcon(heading?: number) {
+  const cone =
+    heading === undefined ? '' : `<span class="me-cone" style="transform:rotate(${heading}deg)"></span>`
+  return L.divIcon({ className: 'me', html: `${cone}<span class="me-dot"></span>`, iconSize: [22, 22], iconAnchor: [11, 11] })
+}
+
+function FollowControl({
+  following,
+  setFollowing,
+  me,
+}: {
+  following: boolean
+  setFollowing: (b: boolean) => void
+  me?: LatLng
+}) {
+  const map = useMap()
+  // Dragging the map means "let me look around": stop recentring.
+  useMapEvents({ dragstart: () => setFollowing(false) })
+  useEffect(() => {
+    if (following && me) map.setView([me.lat, me.lng], Math.max(map.getZoom(), 16), { animate: true })
+  }, [map, following, me])
+  return null
+}
+
+/* ---------- Floating buttons ---------- */
+
+/** Keeps taps on an overlay from panning or zooming the map underneath. */
+function useNoMapClicks<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  useEffect(() => {
+    if (ref.current) {
+      L.DomEvent.disableClickPropagation(ref.current)
+      L.DomEvent.disableScrollPropagation(ref.current)
+    }
+  }, [])
+  return ref
+}
+
+/** A box drawn over the map whose taps don't reach the map. */
+function Overlay({ className, children }: { className: string; children: ReactNode }) {
+  const ref = useNoMapClicks<HTMLDivElement>()
+  return (
+    <div ref={ref} className={className}>
+      {children}
+    </div>
+  )
+}
+
 function SearchHere({ onSearch, loading }: { onSearch: (b: Bounds) => void; loading: boolean }) {
   const map = useMap()
-  const ref = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    // Keep taps on the button from panning or zooming the map underneath.
-    if (ref.current) L.DomEvent.disableClickPropagation(ref.current)
-  }, [])
+  const ref = useNoMapClicks<HTMLButtonElement>()
   return (
     <button
       ref={ref}
@@ -65,17 +262,28 @@ function SearchHere({ onSearch, loading }: { onSearch: (b: Bounds) => void; load
   )
 }
 
+function CloseOnMapTap({ onTap }: { onTap: () => void }) {
+  useMapEvents({ click: onTap })
+  return null
+}
+
+/* ---------- The map ---------- */
+
 interface Props {
   places: Place[]
   savedIds: Set<string>
   me?: LatLng
   focus?: Place
   onToggleSave: (p: Place) => void
-  onLocate: () => void
+  /** Called with each GPS fix while the map is following the user. */
+  onPosition: (p: LatLng) => void
+  onError: (msg: string) => void
   loading: boolean
   onSearchArea: (b: Bounds, categories: Category[]) => void
   filter: 'all' | 'food' | 'shopping' | 'saved'
   setFilter: (f: Props['filter']) => void
+  apiKey?: string
+  showPhotos?: boolean
 }
 
 export function MapView({
@@ -84,17 +292,71 @@ export function MapView({
   me,
   focus,
   onToggleSave,
-  onLocate,
+  onPosition,
+  onError,
   loading,
   onSearchArea,
   filter,
   setFilter,
+  apiKey,
+  showPhotos,
 }: Props) {
-  const shown = places.filter((p) =>
-    filter === 'all' ? true : filter === 'saved' ? savedIds.has(p.id) : p.category === filter,
+  const [styleId, setStyleId] = useStored<StyleId>('mapStyle', 'liberty')
+  const [styleMenu, setStyleMenu] = useState(false)
+  // If the vector map can't load (offline, no WebGL) show the classic map for now.
+  const [vectorFailed, setVectorFailed] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | undefined>(focus?.id)
+  const [following, setFollowing] = useState(false)
+  const heading = useHeading(following)
+
+  useEffect(() => setSelectedId(focus?.id), [focus])
+
+  const shown = useMemo(
+    () =>
+      places.filter((p) =>
+        filter === 'all' ? true : filter === 'saved' ? savedIds.has(p.id) : p.category === filter,
+      ),
+    [places, filter, savedIds],
   )
+  const selected = shown.find((p) => p.id === selectedId)
   const points = [...shown.map((p) => p.location), ...(me ? [me] : [])]
   const start = focus?.location ?? me ?? TOKYO
+
+  // Follow me: keep reading GPS while following.
+  const report = useRef({ onPosition, onError })
+  report.current = { onPosition, onError }
+  useEffect(() => {
+    if (!following) return
+    if (!navigator.geolocation) {
+      report.current.onError('This browser has no location support.')
+      setFollowing(false)
+      return
+    }
+    const id = navigator.geolocation.watchPosition(
+      (p) => report.current.onPosition({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      (e) => {
+        report.current.onError(
+          e.code === e.PERMISSION_DENIED
+            ? 'Location permission was denied. Allow it in your browser settings.'
+            : 'Could not get your location.',
+        )
+        setFollowing(false)
+      },
+      { enableHighAccuracy: true, maximumAge: 5000 },
+    )
+    return () => navigator.geolocation.clearWatch(id)
+  }, [following])
+
+  const toggleFollow = () => {
+    if (!following) {
+      // iPhones only share the compass after an explicit tap-time request.
+      const D = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> }
+      D?.requestPermission?.().catch(() => {})
+    }
+    setFollowing(!following)
+  }
+
+  const userIcon = useMemo(() => meIcon(heading), [heading])
 
   return (
     <div className="map-wrap">
@@ -104,56 +366,92 @@ export function MapView({
             {f === 'all' ? 'All' : f === 'food' ? '🍜 Food' : f === 'shopping' ? '👕 Clothes' : '♥ Saved'}
           </button>
         ))}
-        <button className="chip" onClick={onLocate}>
-          📍 Me
-        </button>
       </div>
-      <MapContainer center={[start.lat, start.lng]} zoom={15} className="map" zoomControl={false}>
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-        <Fit points={points} focus={focus?.location} fitKey={`${filter}|${me ? 'me' : ''}`} />
-        <SearchHere
-          loading={loading}
-          onSearch={(b) => {
-            if (filter === 'saved') setFilter('all') // new finds would be hidden otherwise
-            onSearchArea(b, filter === 'food' || filter === 'shopping' ? [filter] : ['food', 'shopping'])
+      <MapContainer center={[start.lat, start.lng]} zoom={15} minZoom={3} maxZoom={19} className="map" zoomControl={false}>
+        {styleId === 'local' || vectorFailed ? (
+          <TileLayer attribution={OSM_ATTR} maxZoom={19} url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        ) : (
+          <VectorBase styleId={styleId} onFail={() => setVectorFailed(true)} />
+        )}
+        <Fit points={points} focus={focus?.location} fitKey={`${filter}|${focus?.id ?? ''}`} />
+        <FollowControl following={following} setFollowing={setFollowing} me={me} />
+        <CloseOnMapTap
+          onTap={() => {
+            setSelectedId(undefined)
+            setStyleMenu(false)
           }}
         />
-        {me && (
-          <CircleMarker
-            center={[me.lat, me.lng]}
-            radius={8}
-            pathOptions={{ color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }}
+        <Pins places={shown} savedIds={savedIds} selectedId={selectedId} onSelect={(p) => setSelectedId(p.id)} />
+        {me && <Marker position={[me.lat, me.lng]} icon={userIcon} interactive={false} zIndexOffset={1000} />}
+
+        <Overlay className="map-controls">
+          <button
+            className={`round ${following ? 'on' : ''}`}
+            onClick={toggleFollow}
+            aria-label={following ? 'Stop following me' : 'Follow me'}
+            aria-pressed={following}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M12 2 4.5 20.3l.7.7L12 18l6.8 3 .7-.7z" fill="currentColor" />
+            </svg>
+          </button>
+          <button className="round" onClick={() => setStyleMenu((v) => !v)} aria-label="Map style" aria-expanded={styleMenu}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path
+                d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+          {styleMenu && (
+            <div className="style-menu" role="menu">
+              {STYLES.map((s) => (
+                <button
+                  key={s.id}
+                  role="menuitemradio"
+                  aria-checked={styleId === s.id}
+                  className={styleId === s.id ? 'on' : ''}
+                  onClick={() => {
+                    setVectorFailed(false)
+                    setStyleId(s.id)
+                    setStyleMenu(false)
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </Overlay>
+
+        {!selected && (
+          <SearchHere
+            loading={loading}
+            onSearch={(b) => {
+              if (filter === 'saved') setFilter('all') // new finds would be hidden otherwise
+              onSearchArea(b, filter === 'food' || filter === 'shopping' ? [filter] : ['food', 'shopping'])
+            }}
           />
         )}
-        {shown.map((p) => {
-          const saved = savedIds.has(p.id)
-          const icon = ICONS[`${p.category}${saved ? 'Saved' : ''}` as keyof typeof ICONS]
-          return (
-            <Marker key={p.id} position={[p.location.lat, p.location.lng]} icon={icon}>
-              <Popup>
-                <strong>{p.name}</strong>
-                <div>
-                  {p.rating !== undefined && <>★ {p.rating.toFixed(1)} · </>}
-                  {me && formatDistance(distanceMeters(me, p.location))}
-                </div>
-                <div className="popup-actions">
-                  {p.category === 'food' && (
-                    <a href={tabelogUrl(p)} target="_blank" rel="noreferrer">
-                      Tabelog
-                    </a>
-                  )}
-                  <a href={directionsUrl(p)} target="_blank" rel="noreferrer">
-                    Directions
-                  </a>
-                  <button onClick={() => onToggleSave(p)}>{saved ? '♥ Saved' : '♡ Save'}</button>
-                </div>
-              </Popup>
-            </Marker>
-          )
-        })}
+
+        {selected && (
+          <Overlay className="map-preview">
+            <button className="preview-close" onClick={() => setSelectedId(undefined)} aria-label="Close">
+              ×
+            </button>
+            <PlaceCard
+              place={selected}
+              origin={me}
+              saved={savedIds.has(selected.id)}
+              onToggleSave={onToggleSave}
+              apiKey={apiKey}
+              showPhoto={showPhotos}
+            />
+          </Overlay>
+        )}
       </MapContainer>
     </div>
   )

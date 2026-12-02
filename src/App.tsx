@@ -368,10 +368,10 @@ export default function App() {
             onToggleSave={toggleSave}
             loading={loading}
             onSearchArea={searchMapArea}
-            onLocate={() => {
-              setMapFocus(undefined)
-              locate().catch((e) => setError(e.message))
-            }}
+            onPosition={setMe}
+            onError={setError}
+            apiKey={apiKey}
+            showPhotos={showPhotos}
             filter={mapFilter}
             setFilter={(f) => {
               setMapFocus(undefined)
