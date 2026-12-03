@@ -9,7 +9,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon.svg', 'logo.svg', 'icon-180.png'],
       // tabelog.html is its own page; don't let the app shell answer for it.
       workbox: { navigateFallbackDenylist: [/tabelog\.html/] },
       manifest: {

@@ -8,7 +8,9 @@ export function Welcome({ cloud, onGuest }: { cloud: CloudSync; onGuest: () => v
   return (
     <div className="gate">
       <div className="gate-card">
-        <div className="gate-logo"><Icon name="food" size={44} /></div>
+        <div className="gate-logo">
+          <img src="./logo.svg" alt="" width="84" height="84" />
+        </div>
         <h1>Japan Finder</h1>
         <p className="hint">Restaurants and clothing shops near you, with Tabelog one tap away.</p>
         <Account cloud={cloud} />
@@ -81,7 +83,9 @@ export function Splash({ text }: { text: string }) {
   return (
     <div className="gate">
       <div className="gate-card">
-        <div className="gate-logo"><Icon name="food" size={44} /></div>
+        <div className="gate-logo">
+          <img src="./logo.svg" alt="" width="84" height="84" />
+        </div>
         <p className="hint">{text}</p>
       </div>
     </div>
