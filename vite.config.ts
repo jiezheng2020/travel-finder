@@ -8,7 +8,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt': the app shows an Update bar (UpdatePrompt.tsx) instead of waiting for a relaunch.
+      registerType: 'prompt',
       includeAssets: ['favicon.svg', 'logo.svg', 'icon-180.png'],
       // tabelog.html is its own page; don't let the app shell answer for it.
       workbox: { navigateFallbackDenylist: [/tabelog\.html/] },

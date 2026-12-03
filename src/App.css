@@ -409,3 +409,11 @@ textarea.input { resize: vertical; }
 .review-item { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .review-item p { margin: 0; font-size: 14px; line-height: 21px; color: var(--soft); }
 .review-head { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted); align-items: baseline; }
+
+/* New version available */
+.update-bar {
+  position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 76px); z-index: 1500;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px;
+  background: var(--text); color: var(--bg); border-radius: 4px; box-shadow: 0 4px 18px #0006; font-size: 14px; font-weight: 500;
+}
+.update-bar .btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: #fffdf8; }

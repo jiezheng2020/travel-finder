@@ -7,6 +7,7 @@ import '@fontsource/shippori-mincho/latin-500.css'
 import '@fontsource/shippori-mincho/latin-700.css'
 import './index.css'
 import App from './App.tsx'
+import { UpdatePrompt } from './components/UpdatePrompt'
 import { Intro, Preview } from './components/Logo'
 
 createRoot(document.getElementById('root')!).render(
@@ -17,6 +18,7 @@ createRoot(document.getElementById('root')!).render(
       <>
         <Intro />
         <App />
+        <UpdatePrompt />
       </>
     )}
   </StrictMode>,
