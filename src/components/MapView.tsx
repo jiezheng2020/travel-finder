@@ -9,6 +9,7 @@ import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-lea
 import type { Bounds } from '../places'
 import { useStored } from '../storage'
 import type { Category, LatLng, Place } from '../types'
+import { Icon } from './Icon'
 import { PlaceCard } from './PlaceCard'
 
 const TOKYO: LatLng = { lat: 35.6812, lng: 139.7671 }
@@ -85,15 +86,19 @@ function VectorBase({ styleId, onFail }: { styleId: string; onFail: () => void }
 
 /* ---------- Pins and clusters ---------- */
 
-function pin(color: string, saved: boolean, selected: boolean) {
+const HEART =
+  '<svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>'
+
+/** A small label showing the rating; saved places get a heart. */
+function pin(category: Category, saved: boolean, selected: boolean, rating?: number) {
+  const label = rating !== undefined ? rating.toFixed(1) : saved ? '' : '·'
   return L.divIcon({
-    className: `pin ${selected ? 'selected' : ''}`,
-    html: `<span style="background:${color}"><i>${saved ? '♥' : ''}</i></span>`,
-    iconSize: [26, 26],
-    iconAnchor: [13, 26],
+    className: `pin ${category} ${selected ? 'selected' : ''}`,
+    html: `<span>${saved ? HEART : ''}${label}</span>`,
+    iconSize: [44, 26],
+    iconAnchor: [22, 13],
   })
 }
-const COLORS: Record<Category, string> = { food: '#c2410c', shopping: '#4f46e5' }
 
 function Pins({
   places,
@@ -140,7 +145,7 @@ function Pins({
     group.addLayers(
       places.map((p) =>
         L.marker([p.location.lat, p.location.lng], {
-          icon: pin(COLORS[p.category], savedIds.has(p.id), p.id === selectedId),
+          icon: pin(p.category, savedIds.has(p.id), p.id === selectedId, p.rating),
           zIndexOffset: p.id === selectedId ? 500 : 0,
           title: p.name,
         }).on('click', () => select.current(p)),
@@ -363,7 +368,7 @@ export function MapView({
       <div className="map-filters">
         {(['all', 'food', 'shopping', 'saved'] as const).map((f) => (
           <button key={f} className={`chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>
-            {f === 'all' ? 'All' : f === 'food' ? '🍜 Food' : f === 'shopping' ? '👕 Clothes' : '♥ Saved'}
+            {f === 'all' ? 'All' : f === 'food' ? 'Food' : f === 'shopping' ? 'Clothes' : 'Saved'}
           </button>
         ))}
       </div>
@@ -440,7 +445,7 @@ export function MapView({
         {selected && (
           <Overlay className="map-preview">
             <button className="preview-close" onClick={() => setSelectedId(undefined)} aria-label="Close">
-              ×
+              <Icon name="close" size={16} />
             </button>
             <PlaceCard
               place={selected}

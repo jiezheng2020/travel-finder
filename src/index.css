@@ -1,31 +1,37 @@
+/* Paper & Ink: cream paper, ink text, vermilion accent, serif headings */
 :root {
-  --bg: #fffaf5;
-  --surface: #ffffff;
-  --text: #1c1917;
-  --muted: #78716c;
-  --line: #e7e5e4;
-  --accent: #c2410c;
-  --accent-soft: #ffedd5;
-  --indigo: #4f46e5;
-  --green: #15803d;
-  --red: #b91c1c;
-  --tabelog: #f59e0b;
-  font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Segoe UI', Roboto, sans-serif;
+  --bg: #f5efe4;
+  --surface: #fffdf8;
+  --text: #1f1a17;
+  --soft: #3d342d;
+  --muted: #6b5f55;
+  --line: #e2d8c6;
+  --accent: #b8301c;
+  --accent-fill: #b8301c;
+  --accent-soft: #f3e2d3;
+  --navy: #2b4a7a;
+  --green: #2f6b3a;
+  --red: #a3261a;
+  --serif: 'Shippori Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', Georgia, serif;
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1c1917;
-    --surface: #292524;
-    --text: #f5f5f4;
-    --muted: #a8a29e;
-    --line: #44403c;
-    --accent: #fb923c;
-    --accent-soft: #431407;
-    --green: #4ade80;
-    --red: #f87171;
+    --bg: #191613;
+    --surface: #23201c;
+    --text: #f1eadf;
+    --soft: #d8cfc2;
+    --muted: #a89d90;
+    --line: #3a342d;
+    --accent: #ee7a63;
+    --accent-fill: #b8301c;
+    --accent-soft: #3a211b;
+    --navy: #3d63a0;
+    --green: #7fc98b;
+    --red: #f08a7c;
   }
 }
 * { box-sizing: border-box; }

@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import type { CloudSync } from '../sync'
 import { Account } from './Account'
+import { Icon } from './Icon'
 
 /** First screen: sign in, or carry on without an account. */
 export function Welcome({ cloud, onGuest }: { cloud: CloudSync; onGuest: () => void }) {
   return (
     <div className="gate">
       <div className="gate-card">
-        <div className="gate-logo">🍜</div>
+        <div className="gate-logo"><Icon name="food" size={44} /></div>
         <h1>Japan Finder</h1>
         <p className="hint">Restaurants and clothing shops near you, with Tabelog one tap away.</p>
         <Account cloud={cloud} />
@@ -35,7 +36,7 @@ export function KeySetup({
   return (
     <div className="gate">
       <div className="gate-card">
-        <div className="gate-logo">🔑</div>
+        <div className="gate-logo"><Icon name="key" size={40} /></div>
         <h1>One more step</h1>
         <p className="hint">
           Searching uses your own Google Places API key.{' '}
@@ -80,7 +81,7 @@ export function Splash({ text }: { text: string }) {
   return (
     <div className="gate">
       <div className="gate-card">
-        <div className="gate-logo">🍜</div>
+        <div className="gate-logo"><Icon name="food" size={44} /></div>
         <p className="hint">{text}</p>
       </div>
     </div>

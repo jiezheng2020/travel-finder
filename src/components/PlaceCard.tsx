@@ -1,6 +1,7 @@
 import type { LatLng, Place } from '../types'
 import { distanceMeters, formatDistance, walkMinutes } from '../geo'
 import { directionsUrl, tabelogUrl, tabelogViaGoogleUrl } from '../links'
+import { Icon } from './Icon'
 import { Photo } from './Photo'
 
 interface Props {
@@ -27,41 +28,51 @@ export function PlaceCard({
 }: Props) {
   const dist = origin ? distanceMeters(origin, p.location) : undefined
   const photos = p.photoNames ?? (p.photoName ? [p.photoName] : [])
+  const fav = (
+    <button
+      className={`fav ${saved ? 'on' : ''}`}
+      onClick={() => onToggleSave(p)}
+      aria-label={saved ? 'Remove from saved' : 'Save'}
+      aria-pressed={saved}
+    >
+      <Icon name="heart" size={18} filled={saved} />
+    </button>
+  )
+  const hasPhotos = !!apiKey && photos.length > 0
+  const meta = [
+    p.typeLabel,
+    p.priceLevel !== undefined && p.priceLevel > 0 ? '¥'.repeat(p.priceLevel) : undefined,
+    dist !== undefined ? `${formatDistance(dist)} · ${walkMinutes(dist)} min walk` : undefined,
+  ].filter(Boolean)
   return (
     <article className="card">
-      {apiKey && photos.length > 0 && (
-        <Photo key={p.id} placeId={p.id} photoNames={photos} apiKey={apiKey} auto={showPhoto} />
+      {hasPhotos && (
+        <div className="card-media">
+          <Photo key={p.id} placeId={p.id} photoNames={photos} apiKey={apiKey} auto={showPhoto} />
+          {fav}
+        </div>
       )}
       <div className="card-body">
         <div className="card-head">
-          <h3>{p.name}</h3>
-          <button
-            className={`fav ${saved ? 'on' : ''}`}
-            onClick={() => onToggleSave(p)}
-            aria-label={saved ? 'Remove from saved' : 'Save'}
-            aria-pressed={saved}
-          >
-            {saved ? '♥' : '♡'}
-          </button>
-        </div>
-        <div className="meta">
-          {p.rating !== undefined && (
-            <span className="rating">
-              ★ {p.rating.toFixed(1)}
-              {p.ratingCount !== undefined && <small> ({p.ratingCount.toLocaleString()})</small>}
-            </span>
-          )}
-          {p.priceLevel !== undefined && p.priceLevel > 0 && <span>{'¥'.repeat(p.priceLevel)}</span>}
-          {p.typeLabel && <span>{p.typeLabel}</span>}
-          {p.openNow !== undefined && (
-            <span className={p.openNow ? 'open' : 'closed'}>{p.openNow ? 'Open now' : 'Closed'}</span>
-          )}
-        </div>
-        {dist !== undefined && (
-          <div className="distance">
-            {formatDistance(dist)} · {walkMinutes(dist)} min walk
+          <div className="card-title">
+            <h3>{p.name}</h3>
+            <div className="meta">
+              {meta.map((m, i) => (
+                <span key={i}>{m}</span>
+              ))}
+              {p.openNow !== undefined && (
+                <span className={p.openNow ? 'open' : 'closed'}>{p.openNow ? 'Open now' : 'Closed'}</span>
+              )}
+            </div>
           </div>
-        )}
+          {p.rating !== undefined && (
+            <div className="score">
+              <b>{p.rating.toFixed(1)}</b>
+              {p.ratingCount !== undefined && <small>{p.ratingCount.toLocaleString()} reviews</small>}
+            </div>
+          )}
+          {!hasPhotos && fav}
+        </div>
         {p.summary && <div className="summary">{p.summary}</div>}
         {p.review && (
           <blockquote className="review">
@@ -73,7 +84,7 @@ export function PlaceCard({
         <div className="actions">
           {p.category === 'food' && (
             <a className="btn tabelog" href={tabelogUrl(p)} target="_blank" rel="noreferrer">
-              {p.tabelogUrl ? 'Tabelog ✓' : 'Tabelog'}
+              {p.tabelogUrl ? 'Tabelog (linked)' : 'Tabelog'}
             </a>
           )}
           {p.category === 'food' && !p.tabelogUrl && (

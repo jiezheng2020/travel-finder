@@ -4,6 +4,7 @@ import { AREAS } from './areas'
 import { AddTabelog } from './components/AddTabelog'
 import { EditSaved } from './components/EditSaved'
 import { MapView } from './components/MapView'
+import { Icon } from './components/Icon'
 import { PlaceCard } from './components/PlaceCard'
 import { SearchPanel, type SearchRequest } from './components/SearchPanel'
 import { Settings } from './components/Settings'
@@ -286,12 +287,21 @@ export default function App() {
   return (
     <div className="app">
       <header className="top">
-        <h1>
-          {tab === 'food' ? '🍜 Food' : tab === 'shopping' ? '👕 Clothes' : tab === 'saved' ? '♥ Saved' : '🗺️ Map'}
-        </h1>
+        <div>
+          <div className="kicker">
+            {tab === 'map'
+              ? 'Explore'
+              : tab === 'saved'
+                ? `${saved.length} ${saved.length === 1 ? 'place' : 'places'}`
+                : lastReq[tab].mode === 'area' && lastReq[tab].areaName
+                  ? lastReq[tab].areaName
+                  : 'Near me'}
+          </div>
+          <h1>{tab === 'food' ? 'Eat' : tab === 'shopping' ? 'Shop' : tab === 'saved' ? 'Saved' : 'Map'}</h1>
+        </div>
         <button className="icon-btn" onClick={() => setSheet('settings')} aria-label="Settings">
+          <Icon name="gear" size={20} />
           {cloud.user && <span className={`sync-dot ${cloud.status}`} title={cloud.status} />}
-          ⚙︎
         </button>
       </header>
 
@@ -393,7 +403,7 @@ export default function App() {
               </button>
             )}
             {savedShown.length === 0 && (
-              <p className="empty">Tap ♡ on a place to save it, or add a restaurant from a Tabelog link.</p>
+              <p className="empty">Tap the heart on a place to save it, or add a restaurant from a Tabelog link.</p>
             )}
             <div className="list">
               {(me
@@ -441,10 +451,10 @@ export default function App() {
       <nav className="tabs">
         {(
           [
-            ['food', '🍜', 'Food'],
-            ['shopping', '👕', 'Clothes'],
-            ['map', '🗺️', 'Map'],
-            ['saved', '♥', 'Saved'],
+            ['food', 'food', 'Eat'],
+            ['shopping', 'shop', 'Shop'],
+            ['map', 'map', 'Map'],
+            ['saved', 'heart', 'Saved'],
           ] as const
         ).map(([t, icon, label]) => (
           <button
@@ -455,7 +465,7 @@ export default function App() {
               setTab(t)
             }}
           >
-            <span className="tab-icon">{icon}</span>
+            <Icon name={icon} filled={icon === 'heart' && tab === t} />
             {label}
             {t === 'saved' && saved.length > 0 && <span className="badge">{saved.length}</span>}
           </button>

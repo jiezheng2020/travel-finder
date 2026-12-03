@@ -16,8 +16,8 @@ export default defineConfig({
         name: 'Japan Finder',
         short_name: 'Japan Finder',
         description: 'Find restaurants and clothing shops near you in Japan',
-        theme_color: '#c2410c',
-        background_color: '#fffaf5',
+        theme_color: '#f5efe4',
+        background_color: '#f5efe4',
         display: 'standalone',
         start_url: './',
         icons: [

@@ -57,10 +57,10 @@ export function SearchPanel({ category, loading, onSearch, initial }: Props) {
           className={mode === 'nearby' ? 'on' : ''}
           onClick={() => setMode('nearby')}
         >
-          📍 Near me
+          Near me
         </button>
         <button type="button" className={mode === 'area' ? 'on' : ''} onClick={() => setMode('area')}>
-          🗾 By area
+          By area
         </button>
       </div>
 

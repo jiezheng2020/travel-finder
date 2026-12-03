@@ -1,0 +1,61 @@
+import type { ReactNode } from 'react'
+
+export type IconName = 'food' | 'shop' | 'map' | 'heart' | 'gear' | 'key' | 'close'
+
+const PATHS: Record<IconName, ReactNode> = {
+  // Bowl with chopsticks
+  food: (
+    <>
+      <path d="M3 11h18a9 9 0 0 1-18 0Z" />
+      <path d="M8.5 20h7" />
+      <path d="M9 8 20 3M12 8l8-1.5" />
+    </>
+  ),
+  // Clothes hanger
+  shop: (
+    <>
+      <path d="M12 9V7.6a2.2 2.2 0 1 0-2.2-2.2" />
+      <path d="M12 9 3.6 15.2A1 1 0 0 0 4.2 17h15.6a1 1 0 0 0 .6-1.8L12 9Z" />
+    </>
+  ),
+  // Folded map
+  map: (
+    <>
+      <path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2V6Z" />
+      <path d="M9 4v14M15 6v14" />
+    </>
+  ),
+  heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" />,
+  gear: (
+    <>
+      <circle cx="12" cy="12" r="2.5" />
+      <circle cx="12" cy="12" r="6.5" />
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="8" cy="15" r="4" />
+      <path d="m11 12 9-9M16 7l3 3" />
+    </>
+  ),
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+}
+
+export function Icon({ name, size = 22, filled = false }: { name: IconName; size?: number; filled?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {PATHS[name]}
+    </svg>
+  )
+}
