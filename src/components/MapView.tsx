@@ -9,6 +9,7 @@ import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-lea
 import type { Bounds } from '../places'
 import { useStored } from '../storage'
 import type { Category, LatLng, Place } from '../types'
+import { AREAS, CITIES } from '../areas'
 import { Icon } from './Icon'
 import { PlaceCard } from './PlaceCard'
 
@@ -262,8 +263,55 @@ function SearchHere({ onSearch, loading }: { onSearch: (b: Bounds) => void; load
         onSearch({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() })
       }}
     >
-      {loading ? 'Searching…' : '🔍 Search this area'}
+      {loading ? 'Searching…' : 'Search this area'}
     </button>
+  )
+}
+
+/** Button that opens a list of the trip's neighbourhoods and moves the map to the one picked. */
+function JumpTo({ open, setOpen, onJump }: { open: boolean; setOpen: (b: boolean) => void; onJump: () => void }) {
+  const map = useMap()
+  const [city, setCity] = useState<string>(() => {
+    const c = map.getCenter()
+    let best = AREAS[0]
+    for (const a of AREAS) {
+      if (Math.hypot(a.center.lat - c.lat, a.center.lng - c.lng) < Math.hypot(best.center.lat - c.lat, best.center.lng - c.lng)) best = a
+    }
+    return best.city
+  })
+  return (
+    <Overlay className="map-jump">
+      <button className="jump-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Icon name="pin" size={16} />
+        Go to area
+      </button>
+      {open && (
+        <div className="jump-panel">
+          <div className="city-tabs">
+            {CITIES.map((c) => (
+              <button key={c} className={city === c ? 'on' : ''} onClick={() => setCity(c)}>
+                {c}
+              </button>
+            ))}
+          </div>
+          <div className="chips wrap">
+            {AREAS.filter((a) => a.city === city).map((a) => (
+              <button
+                key={a.name}
+                className="chip"
+                onClick={() => {
+                  onJump()
+                  map.setView([a.center.lat, a.center.lng], 16, { animate: false })
+                  setOpen(false)
+                }}
+              >
+                {a.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </Overlay>
   )
 }
 
@@ -308,6 +356,7 @@ export function MapView({
 }: Props) {
   const [styleId, setStyleId] = useStored<StyleId>('mapStyle', 'liberty')
   const [styleMenu, setStyleMenu] = useState(false)
+  const [jumpOpen, setJumpOpen] = useState(false)
   // If the vector map can't load (offline, no WebGL) show the classic map for now.
   const [vectorFailed, setVectorFailed] = useState(false)
   const [selectedId, setSelectedId] = useState<string | undefined>(focus?.id)
@@ -384,6 +433,18 @@ export function MapView({
           onTap={() => {
             setSelectedId(undefined)
             setStyleMenu(false)
+            setJumpOpen(false)
+          }}
+        />
+        <JumpTo
+          open={jumpOpen}
+          setOpen={(b) => {
+            setJumpOpen(b)
+            if (b) setStyleMenu(false)
+          }}
+          onJump={() => {
+            setFollowing(false)
+            setSelectedId(undefined)
           }}
         />
         <Pins places={shown} savedIds={savedIds} selectedId={selectedId} onSelect={(p) => setSelectedId(p.id)} />
@@ -400,7 +461,10 @@ export function MapView({
               <path d="M12 2 4.5 20.3l.7.7L12 18l6.8 3 .7-.7z" fill="currentColor" />
             </svg>
           </button>
-          <button className="round" onClick={() => setStyleMenu((v) => !v)} aria-label="Map style" aria-expanded={styleMenu}>
+          <button className="round" onClick={() => {
+              setJumpOpen(false)
+              setStyleMenu((v) => !v)
+            }} aria-label="Map style" aria-expanded={styleMenu}>
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
               <path
                 d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"
