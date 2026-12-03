@@ -270,6 +270,9 @@ export default function App() {
 
   const category: Category | null = tab === 'food' || tab === 'shopping' ? tab : null
   const current = category ? results[category] : null
+  // Places skipped on the map stay out of the lists too, on every new search.
+  const listed = current ? current.places.filter((p) => !skippedIds.has(p.id)) : []
+  const hiddenCount = current ? current.places.length - listed.length : 0
   const savedShown = saved.filter((p) => savedFilter === 'all' || p.category === savedFilter)
 
   // Sign-in comes first, then the API key, then the app.
@@ -326,7 +329,7 @@ export default function App() {
             {current && (
               <div className="results-head">
                 <span>
-                  {current.places.length} {category === 'food' ? 'restaurants' : 'shops'} {current.label}
+                  {listed.length} {category === 'food' ? 'restaurants' : 'shops'} {current.label}
                   {current.reused && (
                     <button className="link refresh" onClick={() => runSearch(category, lastReq[category], true)}>
                       ↻ refresh
@@ -347,7 +350,7 @@ export default function App() {
             {current?.places.length === 0 && <p className="empty">Nothing found. Try a wider radius.</p>}
             <div className="list">
               {current &&
-                sorted(current.places, current.origin).map((p) => (
+                sorted(listed, current.origin).map((p) => (
                   <PlaceCard
                     key={p.id}
                     place={savedIds.has(p.id) ? (saved.find((s) => s.id === p.id) ?? p) : p}
@@ -360,6 +363,12 @@ export default function App() {
                   />
                 ))}
             </div>
+            {hiddenCount > 0 && (
+              <p className="hint skipped-note">
+                {hiddenCount} skipped {hiddenCount === 1 ? 'place is' : 'places are'} hidden. Bring them back from the
+                Skipped chip on the Map.
+              </p>
+            )}
             {current?.more && (
               <button className="btn more" onClick={() => loadMore(category)} disabled={loading}>
                 {loading ? 'Loading…' : 'Show more'}

@@ -331,6 +331,18 @@ function FlyTo({ target }: { target?: { loc: LatLng; n: number } }) {
   return null
 }
 
+/** Remembers where the middle of the map is, for ordering the cards. */
+function TrackCenter({ into }: { into: { current: LatLng | undefined } }) {
+  const map = useMap()
+  const save = () => {
+    const c = map.getCenter()
+    into.current = { lat: c.lat, lng: c.lng }
+  }
+  useEffect(save)
+  useMapEvents({ moveend: save })
+  return null
+}
+
 /**
  * One card per place along the bottom of the map. Swiping to a card picks its
  * pin; tapping a pin brings its card to the middle.
@@ -556,14 +568,35 @@ export function MapView({
   useEffect(() => {
     if (showSkipped && skippedCount === 0) setShowSkipped(false)
   }, [showSkipped, skippedCount])
-  // Best rated first, so swiping works down from the top.
-  const cards = useMemo(
-    () =>
-      shown
-        .filter((p) => skippedIds.has(p.id) === showSkipped)
-        .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.ratingCount ?? 0) - (a.ratingCount ?? 0)),
-    [shown, skippedIds, showSkipped],
-  )
+  // Cards walk across the map: the first is the one closest to you (or to the
+  // middle of the map when you are not nearby), and each next card is the
+  // closest place not yet listed. The starting point only moves when the set of
+  // places changes, so swiping, saving or skipping never reshuffles the row.
+  const center = useRef<LatLng>(undefined)
+  const anchor = useRef<{ key: string; loc: LatLng }>(undefined)
+  const cards = useMemo(() => {
+    const left = shown.filter((p) => skippedIds.has(p.id) === showSkipped)
+    if (left.length === 0) return left
+    const key = `${filter}|${showSkipped}|${shown.length}`
+    if (anchor.current?.key !== key) {
+      const nearMe = me && left.some((p) => distanceMeters(me, p.location) < 3000)
+      anchor.current = { key, loc: (nearMe ? me : center.current) ?? me ?? left[0].location }
+    }
+    const out: Place[] = []
+    let at = anchor.current.loc
+    while (left.length > 0) {
+      let best = 0
+      for (let i = 1; i < left.length; i++) {
+        if (distanceMeters(at, left[i].location) < distanceMeters(at, left[best].location)) best = i
+      }
+      const [next] = left.splice(best, 1)
+      out.push(next)
+      at = next.location
+    }
+    return out
+    // `me` is read only when the starting point is chosen, so walking around does not reshuffle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, skippedIds, showSkipped, filter])
   const selected = cards.find((p) => p.id === selectedId)
   const [detailId, setDetailId] = useState<string>()
   const detail = cards.find((p) => p.id === detailId)
@@ -686,6 +719,7 @@ export function MapView({
           onSelect={(p) => setSelectedId(p.id)}
         />
         <FlyTo target={flyTo} />
+        <TrackCenter into={center} />
         {me && <Marker position={[me.lat, me.lng]} icon={userIcon} interactive={false} zIndexOffset={1000} />}
 
         <Overlay className="map-controls">

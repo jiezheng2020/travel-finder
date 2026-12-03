@@ -284,3 +284,4 @@ textarea.input { resize: vertical; }
 .strip-actions a.btn.tabelog { color: #fffdf8; }
 .strip-actions .fav { width: 32px; height: 32px; }
 .strip-actions .fav.skip { margin-left: auto; }
+.skipped-note { margin-top: 20px; text-align: center; }
