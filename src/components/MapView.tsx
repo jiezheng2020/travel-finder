@@ -14,7 +14,9 @@ import { Icon } from './Icon'
 import { Photo } from './Photo'
 import { PlaceCard } from './PlaceCard'
 import { distanceMeters, formatDistance } from '../geo'
-import { directionsUrl, tabelogUrl } from '../links'
+import { tabelogUrl } from '../links'
+import { Directions } from './Directions'
+import { Loader } from './Logo'
 
 const TOKYO: LatLng = { lat: 35.6812, lng: 139.7671 }
 
@@ -467,9 +469,7 @@ function Strip({
                     Tabelog
                   </a>
                 ) : (
-                  <a className="btn small" href={directionsUrl(p)} target="_blank" rel="noreferrer">
-                    Directions
-                  </a>
+                  <Directions place={p} className="btn small" />
                 )}
                 <button className="btn small" onClick={() => onDetails(p.id)}>
                   More
@@ -841,6 +841,12 @@ export function MapView({
               onSearchArea(b, filter === 'food' || filter === 'shopping' ? [filter] : ['food', 'shopping'])
             }}
           />
+        )}
+
+        {loading && (
+          <div className="map-loader">
+            <Loader text="Searching this area…" />
+          </div>
         )}
 
         {cards.length > 0 && !detail && (

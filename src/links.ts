@@ -69,7 +69,11 @@ export function tabelogBrowseUrl(o: { areaJa: string; areaPath?: string; keyword
   return tabelogQuery({ sk: [o.areaJa, kwJa].filter(Boolean).join(' ') })
 }
 
-export function directionsUrl(p: Place): string {
+export function directionsUrl(p: Place, app: 'apple' | 'google' = 'google'): string {
+  if (app === 'apple') {
+    const q = new URLSearchParams({ daddr: `${p.location.lat},${p.location.lng}`, dirflg: 'w', q: p.name })
+    return `https://maps.apple.com/?${q.toString()}`
+  }
   return `https://www.google.com/maps/dir/?api=1&destination=${p.location.lat},${p.location.lng}&destination_place_id=${encodeURIComponent(p.id)}&travelmode=walking`
 }
 

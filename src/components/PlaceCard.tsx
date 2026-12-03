@@ -1,6 +1,7 @@
 import type { LatLng, Place } from '../types'
 import { distanceMeters, formatDistance, walkMinutes } from '../geo'
-import { directionsUrl, tabelogUrl, tabelogViaGoogleUrl } from '../links'
+import { tabelogUrl, tabelogViaGoogleUrl } from '../links'
+import { Directions } from './Directions'
 import { Icon } from './Icon'
 import { Photo } from './Photo'
 
@@ -97,9 +98,7 @@ export function PlaceCard({
               via Google
             </a>
           )}
-          <a className="btn" href={directionsUrl(p)} target="_blank" rel="noreferrer">
-            Directions
-          </a>
+          <Directions place={p} />
           {onShowOnMap && (
             <button className="btn" onClick={() => onShowOnMap(p)}>
               Map

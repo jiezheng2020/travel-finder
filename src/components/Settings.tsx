@@ -8,6 +8,7 @@ import {
   type UsageKind,
 } from "../usage";
 import type { CloudSync } from "../sync";
+import { setMapsApp, useMapsApp, type MapsApp } from '../prefs'
 import { Account } from "./Account";
 
 export function Settings({
@@ -28,6 +29,7 @@ export function Settings({
   const [key, setKey] = useState(apiKey);
   const [usage, setUsage] = useState(getUsage);
   useEffect(() => onUsageChange(() => setUsage(getUsage())), []);
+  const mapsApp = useMapsApp()
   const [allowPaid, setAllowPaid] = useState(
     () => localStorage.getItem("allowPaid") !== "false",
   );
@@ -60,6 +62,12 @@ export function Settings({
           />
           Load photos automatically (off: tap a card to load its photos)
         </label>
+        <label className="label">Directions open in</label>
+        <select className="input" value={mapsApp} onChange={(e) => setMapsApp(e.target.value as MapsApp)}>
+          <option value="ask">Ask each time</option>
+          <option value="apple">Apple Maps</option>
+          <option value="google">Google Maps</option>
+        </select>
         <label className="label">Google usage this month</label>
         <div className="usage">
           {(Object.keys(LABEL) as UsageKind[]).map((k) => (
