@@ -6,7 +6,21 @@ import type { Place } from './types'
  * check a restaurant's Tabelog page itself. Instead it builds links that open
  * Tabelog's own search, which is the closest thing to a direct hand-off.
  */
-const TABELOG_SEARCH = 'https://tabelog.com/rstLst/'
+// Links go to Tabelog's English pages (tabelog.com/en/...), which mirror the Japanese paths.
+const TABELOG_SEARCH = 'https://tabelog.com/en/rstLst/'
+
+/** Point a Tabelog link (for example one pasted from the Japanese site) at the English page. */
+export function tabelogEnglish(url: string): string {
+  try {
+    const u = new URL(url)
+    if (!/^(www\.)?tabelog\.com$/.test(u.hostname)) return url // short links and subdomains: leave alone
+    if (/^\/(en|cn|tw|kr)(\/|$)/.test(u.pathname)) return url
+    u.pathname = '/en' + u.pathname
+    return u.toString()
+  } catch {
+    return url
+  }
+}
 
 function tabelogQuery(params: Record<string, string>): string {
   // `sk` is Tabelog's keyword box and `sa` its area box; `sw` mirrors the keyword.
@@ -33,7 +47,7 @@ export function tabelogViaGoogleUrl(p: Place): string {
 }
 
 export function tabelogUrl(p: Place): string {
-  return p.tabelogUrl || tabelogLookupUrl(p)
+  return p.tabelogUrl ? tabelogEnglish(p.tabelogUrl) : tabelogLookupUrl(p)
 }
 
 /**
@@ -49,7 +63,7 @@ export function tabelogBrowseUrl(o: { areaJa: string; areaPath?: string; keyword
   const kw = o.keyword?.trim()
   const kwJa = kw ? (FOOD_JA[kw.toLowerCase()] ?? kw) : ''
   if (o.areaPath) {
-    const base = `https://tabelog.com/${o.areaPath}/rstLst/`
+    const base = `https://tabelog.com/en/${o.areaPath}/rstLst/`
     return kwJa ? `${base}?${new URLSearchParams({ sk: kwJa, sw: kwJa }).toString()}` : base
   }
   return tabelogQuery({ sk: [o.areaJa, kwJa].filter(Boolean).join(' ') })
