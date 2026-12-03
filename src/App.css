@@ -392,3 +392,20 @@ textarea.input { resize: vertical; }
 .guest-link { font-size: 15px; font-weight: 500; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; padding: 8px 0; }
 @media (prefers-color-scheme: dark) { .google-btn { background: #fffdf8; color: #1f1a17; } }
 @media (prefers-reduced-motion: reduce) { .google-btn, .google-btn::after { animation: none; } }
+
+/* Map card: two rows of actions; reviews sheet */
+.strip-card { height: 152px; }
+.search-here.raised { bottom: 194px; }
+.strip-photo { width: 80px; }
+.strip-actions { margin-top: auto; }
+.strip-actions .btn.small { padding: 0 7px; }
+.strip-foot { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.strip-foot .strip-seen { flex: 1; min-width: 0; }
+.strip-foot .fav { width: 32px; height: 32px; }
+.strip-foot .fav.skip { margin-left: auto; }
+.reviews-score { margin: 0; display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.reviews-score b { font-family: var(--serif); font-size: 26px; color: var(--accent); }
+.stars { color: #c98a10; letter-spacing: 1px; font-size: 13px; }
+.review-item { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.review-item p { margin: 0; font-size: 14px; line-height: 21px; color: var(--soft); }
+.review-head { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted); align-items: baseline; }

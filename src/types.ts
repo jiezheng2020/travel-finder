@@ -25,9 +25,20 @@ export interface Place {
   summary?: string
   /** One visitor review, shown with its author as Google requires */
   review?: { text: string; author: string }
+  /** Up to five visitor reviews, as Google sent them with the search */
+  reviews?: Review[]
   /** Tabelog page the user pasted for this place, if any */
   tabelogUrl?: string
   note?: string
 }
 
 export type SearchMode = 'nearby' | 'area'
+
+export interface Review {
+  text: string
+  author: string
+  /** Stars out of 5 */
+  rating?: number
+  /** For example "2 weeks ago" */
+  when?: string
+}

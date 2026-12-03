@@ -109,7 +109,7 @@ export default function App() {
   }
 
   const toggleSave = (p: Place) =>
-    setSaved((s) => (s.some((x) => x.id === p.id) ? s.filter((x) => x.id !== p.id) : [{ ...p }, ...s]))
+    setSaved((s) => (s.some((x) => x.id === p.id) ? s.filter((x) => x.id !== p.id) : [{ ...p, reviews: undefined }, ...s]))
 
   const upsertSaved = (p: Place) =>
     setSaved((s) => (s.some((x) => x.id === p.id) ? s.map((x) => (x.id === p.id ? p : x)) : [p, ...s]))

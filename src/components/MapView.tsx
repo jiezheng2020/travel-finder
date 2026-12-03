@@ -12,10 +12,10 @@ import type { Category, LatLng, Place } from '../types'
 import { AREAS, CITIES } from '../areas'
 import { Icon } from './Icon'
 import { Photo } from './Photo'
-import { PlaceCard } from './PlaceCard'
 import { distanceMeters, formatDistance } from '../geo'
 import { tabelogUrl } from '../links'
 import { Directions } from './Directions'
+import { Reviews } from './Reviews'
 import { Loader } from './Logo'
 
 const TOKYO: LatLng = { lat: 35.6812, lng: 139.7671 }
@@ -359,7 +359,6 @@ function Strip({
   apiKey,
   showPhotos,
   onPick,
-  onDetails,
   onSkip,
   onToggleSave,
 }: {
@@ -373,7 +372,6 @@ function Strip({
   apiKey?: string
   showPhotos?: boolean
   onPick: (id: string) => void
-  onDetails: (id: string) => void
   onSkip: (p: Place) => void
   onToggleSave: (p: Place) => void
 }) {
@@ -459,21 +457,20 @@ function Strip({
                   <span className={p.openNow ? 'open' : 'closed'}>{p.openNow ? 'Open' : 'Closed'}</span>
                 )}
               </div>
-              <div className="strip-seen">
-                {i + 1} of {cards.length}
-                {seenIds.has(p.id) && !on && ' · Already viewed'}
-              </div>
               <div className="strip-actions" onClick={(e) => e.stopPropagation()}>
-                {p.category === 'food' ? (
+                {p.category === 'food' && (
                   <a className="btn small tabelog" href={tabelogUrl(p)} target="_blank" rel="noreferrer">
                     Tabelog
                   </a>
-                ) : (
-                  <Directions place={p} className="btn small" />
                 )}
-                <button className="btn small" onClick={() => onDetails(p.id)}>
-                  More
-                </button>
+                <Directions place={p} className="btn small" />
+                <Reviews place={p} apiKey={apiKey} className="btn small" />
+              </div>
+              <div className="strip-foot" onClick={(e) => e.stopPropagation()}>
+                <span className="strip-seen">
+                  {i + 1} of {cards.length}
+                  {seenIds.has(p.id) && !on && ' · viewed'}
+                </span>
                 <button
                   className="fav skip"
                   onClick={() => onSkip(p)}
@@ -608,8 +605,6 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, skippedIds, showSkipped, filter])
   const selected = cards.find((p) => p.id === selectedId)
-  const [detailId, setDetailId] = useState<string>()
-  const detail = cards.find((p) => p.id === detailId)
   const [flyTo, setFlyTo] = useState<{ loc: LatLng; n: number }>()
   const points = [...cards.map((p) => p.location), ...(me ? [me] : [])]
 
@@ -632,7 +627,6 @@ export function MapView({
     const i = cards.findIndex((c) => c.id === p.id)
     const next = cards[i + 1] ?? cards[i - 1]
     onSkip(p.id, !showSkipped)
-    setDetailId(undefined)
     if (next && p.id === selectedId) pickCard(next.id)
   }
   const start = focus?.location ?? me ?? TOKYO
@@ -737,8 +731,7 @@ export function MapView({
             onClick={() => {
               setMoreOpen(false)
               setSelectedId(undefined)
-              setDetailId(undefined)
-              onClearMap()
+                        onClearMap()
             }}
           >
             Clear map (keeps saved)
@@ -756,8 +749,7 @@ export function MapView({
         <CloseOnMapTap
           onTap={() => {
             setSelectedId(undefined)
-            setDetailId(undefined)
-            setStyleMenu(false)
+                    setStyleMenu(false)
             setJumpOpen(false)
             setMoreOpen(false)
           }}
@@ -830,7 +822,7 @@ export function MapView({
           )}
         </Overlay>
 
-        {!detail && (
+        {(
           <SearchHere
             loading={loading}
             raised={cards.length > 0}
@@ -849,7 +841,7 @@ export function MapView({
           </div>
         )}
 
-        {cards.length > 0 && !detail && (
+        {cards.length > 0 && (
           <Strip
             cards={cards}
             selectedId={selectedId}
@@ -860,30 +852,11 @@ export function MapView({
             apiKey={apiKey}
             showPhotos={showPhotos}
             onPick={pickCard}
-            onDetails={(id) => {
-              setSelectedId(id)
-              setDetailId(id)
-            }}
             onSkip={skipCard}
             onToggleSave={onToggleSave}
           />
         )}
 
-        {detail && (
-          <Overlay className="map-preview">
-            <button className="preview-close" onClick={() => setDetailId(undefined)} aria-label="Close">
-              <Icon name="close" size={16} />
-            </button>
-            <PlaceCard
-              place={detail}
-              origin={me}
-              saved={savedIds.has(detail.id)}
-              onToggleSave={onToggleSave}
-              apiKey={apiKey}
-              showPhoto={showPhotos}
-            />
-          </Overlay>
-        )}
       </MapContainer>
     </div>
   )

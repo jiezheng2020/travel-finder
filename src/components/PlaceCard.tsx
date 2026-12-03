@@ -2,6 +2,7 @@ import type { LatLng, Place } from '../types'
 import { distanceMeters, formatDistance, walkMinutes } from '../geo'
 import { tabelogUrl } from '../links'
 import { Directions } from './Directions'
+import { Reviews } from './Reviews'
 import { Icon } from './Icon'
 import { Photo } from './Photo'
 
@@ -94,6 +95,7 @@ export function PlaceCard({
             </a>
           )}
           <Directions place={p} />
+          <Reviews place={p} apiKey={apiKey} />
           {onShowOnMap && (
             <button className="btn" onClick={() => onShowOnMap(p)}>
               Map

@@ -1,4 +1,4 @@
-import type { Category, LatLng, Place } from './types'
+import type { Category, LatLng, Place, Review } from './types'
 import { bumpUsage, canUse, LimitError } from './usage'
 
 const BASE = 'https://places.googleapis.com/v1'
@@ -45,7 +45,12 @@ interface ApiPlace {
   googleMapsUri?: string
   photos?: { name: string }[]
   editorialSummary?: { text?: string }
-  reviews?: { text?: { text?: string }; authorAttribution?: { displayName?: string } }[]
+  reviews?: {
+    text?: { text?: string }
+    rating?: number
+    relativePublishTimeDescription?: string
+    authorAttribution?: { displayName?: string }
+  }[]
 }
 
 export interface SearchOptions {
@@ -105,6 +110,36 @@ function pickReview(reviews: ApiPlace['reviews']): Place['review'] {
   }
 }
 
+/** Every review that has text, in full. */
+function allReviews(reviews: ApiPlace['reviews']): Review[] {
+  return (reviews ?? [])
+    .filter((r) => (r.text?.text ?? '').trim().length > 0)
+    .map((r) => ({
+      text: r.text!.text!.trim(),
+      author: r.authorAttribution?.displayName ?? 'Google user',
+      rating: r.rating,
+      when: r.relativePublishTimeDescription,
+    }))
+}
+
+/**
+ * Reviews for one place, for places whose reviews did not come with a search.
+ * One Place Details request, counted with the other lookups.
+ */
+export async function fetchReviews(apiKey: string, placeId: string): Promise<Review[]> {
+  if (!canUse('lookup')) throw new LimitError('lookup')
+  bumpUsage('lookup')
+  const res = await fetch(`${BASE}/places/${encodeURIComponent(placeId)}?languageCode=en`, {
+    headers: { 'X-Goog-Api-Key': apiKey, 'X-Goog-FieldMask': 'reviews' },
+  })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    if (res.status === 429 || json?.error?.status === 'RESOURCE_EXHAUSTED') throw new QuotaError()
+    throw new Error(json?.error?.message || `Google Places error ${res.status}`)
+  }
+  return allReviews((json as ApiPlace).reviews)
+}
+
 function toPlace(p: ApiPlace, category: Category): Place | null {
   if (!p.location) return null
   return {
@@ -123,6 +158,7 @@ function toPlace(p: ApiPlace, category: Category): Place | null {
     photoNames: p.photos?.slice(0, 10).map((x) => x.name),
     summary: p.editorialSummary?.text,
     review: pickReview(p.reviews),
+    reviews: p.reviews ? allReviews(p.reviews) : undefined,
   }
 }
 
