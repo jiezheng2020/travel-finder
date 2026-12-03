@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { AREAS } from './areas'
 import { AddTabelog } from './components/AddTabelog'
@@ -66,6 +66,18 @@ export default function App() {
   const [mapFilter, setMapFilter] = useState<'all' | 'food' | 'shopping' | 'saved'>('all')
   const [savedFilter, setSavedFilter] = useState<'all' | Category>('all')
 
+  // Map progress: ids only, which is all Google's terms let us keep.
+  const [seen, setSeen] = useStored<string[]>('seen', [])
+  const [skipped, setSkipped] = useStored<string[]>('skipped', [])
+  const seenIds = useMemo(() => new Set(seen), [seen])
+  const skippedIds = useMemo(() => new Set(skipped), [skipped])
+  const markSeen = useCallback((id: string) => setSeen((s) => (s.includes(id) ? s : [...s, id].slice(-3000))), [setSeen])
+  const setSkip = useCallback(
+    (id: string, skip: boolean) =>
+      setSkipped((s) => (skip ? (s.includes(id) ? s : [...s, id].slice(-3000)) : s.filter((x) => x !== id))),
+    [setSkipped],
+  )
+
   const cloud = useCloudSync({
     saved,
     apiKey,
@@ -73,6 +85,10 @@ export default function App() {
     setSaved,
     setApiKey,
     setShowPhotos: () => {},
+    seen,
+    skipped,
+    setSeen,
+    setSkipped,
   })
 
   const [guest, setGuest] = useStored('guest', false)
@@ -410,6 +426,10 @@ export default function App() {
           <MapView
             places={mapPlaces}
             savedIds={savedIds}
+            seenIds={seenIds}
+            skippedIds={skippedIds}
+            onSeen={markSeen}
+            onSkip={setSkip}
             me={me}
             focus={mapFocus}
             onToggleSave={toggleSave}

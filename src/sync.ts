@@ -8,7 +8,13 @@ interface CloudDoc {
   saved: Place[]
   apiKey: string
   showPhotos: boolean
+  /** Ids of places already looked at on the map */
+  seen: string[]
+  /** Ids of places hidden with Skip */
+  skipped: string[]
 }
+
+const union = (a: string[], b: string[]) => [...new Set([...a, ...b])]
 
 export interface CloudUser {
   uid: string
@@ -71,6 +77,8 @@ interface Local extends CloudDoc {
   setSaved: (p: Place[]) => void
   setApiKey: (k: string) => void
   setShowPhotos: (b: boolean) => void
+  setSeen: (ids: string[]) => void
+  setSkipped: (ids: string[]) => void
 }
 
 /**
@@ -143,6 +151,8 @@ export function useCloudSync(local: Local) {
               saved: mergeSaved(remote?.saved ?? [], l.saved),
               apiKey: remote?.apiKey || l.apiKey,
               showPhotos: remote?.showPhotos ?? l.showPhotos,
+              seen: union(remote?.seen ?? [], l.seen),
+              skipped: union(remote?.skipped ?? [], l.skipped),
             }
             ready.current = true
             setLoaded(true)
@@ -151,16 +161,26 @@ export function useCloudSync(local: Local) {
               saved: remote?.saved ?? [],
               apiKey: remote?.apiKey ?? '',
               showPhotos: remote?.showPhotos ?? false,
+              seen: remote?.seen ?? [],
+              skipped: remote?.skipped ?? [],
             }
           }
           next = clean(next)
           const remoteDoc = remote
-            ? clean({ saved: remote.saved ?? [], apiKey: remote.apiKey ?? '', showPhotos: remote.showPhotos ?? false })
+            ? clean({
+                saved: remote.saved ?? [],
+                apiKey: remote.apiKey ?? '',
+                showPhotos: remote.showPhotos ?? false,
+                seen: remote.seen ?? [],
+                skipped: remote.skipped ?? [],
+              })
             : null
           lastCloud.current = remoteDoc
           if (!same(next.saved, clean(l.saved))) l.setSaved(next.saved)
           if (next.apiKey !== l.apiKey) l.setApiKey(next.apiKey)
           if (next.showPhotos !== l.showPhotos) l.setShowPhotos(next.showPhotos)
+          if (!same(next.seen, l.seen)) l.setSeen(next.seen)
+          if (!same(next.skipped, l.skipped)) l.setSkipped(next.skipped)
           if (same(next, remoteDoc)) setStatus('synced')
           else dirty.current = true // the device -> cloud effect below uploads the merge
           setTick((n) => n + 1)
@@ -209,10 +229,10 @@ export function useCloudSync(local: Local) {
   }, [user])
 
   // Device -> cloud.
-  const { saved, apiKey, showPhotos } = local
+  const { saved, apiKey, showPhotos, seen, skipped } = local
   useEffect(() => {
     if (!user || !ready.current) return
-    const mine = clean({ saved, apiKey, showPhotos })
+    const mine = clean({ saved, apiKey, showPhotos, seen, skipped })
     if (same(mine, lastCloud.current)) {
       dirty.current = false
       return
@@ -239,7 +259,7 @@ export function useCloudSync(local: Local) {
     }, 600)
     return () => clearTimeout(t)
     // `tick` makes the upload run once the first snapshot has been merged.
-  }, [user, saved, apiKey, showPhotos, tick])
+  }, [user, saved, apiKey, showPhotos, seen, skipped, tick])
 
   const run = useCallback(async (f: (x: Awaited<ReturnType<typeof fb>>) => Promise<unknown>) => {
     setError('')

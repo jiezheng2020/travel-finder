@@ -11,7 +11,10 @@ import { useStored } from '../storage'
 import type { Category, LatLng, Place } from '../types'
 import { AREAS, CITIES } from '../areas'
 import { Icon } from './Icon'
+import { Photo } from './Photo'
 import { PlaceCard } from './PlaceCard'
+import { distanceMeters, formatDistance } from '../geo'
+import { directionsUrl, tabelogUrl } from '../links'
 
 const TOKYO: LatLng = { lat: 35.6812, lng: 139.7671 }
 
@@ -91,10 +94,10 @@ const HEART =
   '<svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>'
 
 /** A small label showing the rating; saved places get a heart. */
-function pin(category: Category, saved: boolean, selected: boolean, rating?: number) {
+function pin(category: Category, saved: boolean, selected: boolean, seen: boolean, rating?: number) {
   const label = rating !== undefined ? rating.toFixed(1) : saved ? '' : '·'
   return L.divIcon({
-    className: `pin ${category} ${selected ? 'selected' : ''}`,
+    className: `pin ${category} ${saved ? 'saved' : seen ? 'seen' : ''} ${selected ? 'selected' : ''}`,
     html: `<span>${saved ? HEART : ''}${label}</span>`,
     iconSize: [44, 26],
     iconAnchor: [22, 13],
@@ -104,11 +107,13 @@ function pin(category: Category, saved: boolean, selected: boolean, rating?: num
 function Pins({
   places,
   savedIds,
+  seenIds,
   selectedId,
   onSelect,
 }: {
   places: Place[]
   savedIds: Set<string>
+  seenIds: Set<string>
   selectedId?: string
   onSelect: (p: Place) => void
 }) {
@@ -146,13 +151,13 @@ function Pins({
     group.addLayers(
       places.map((p) =>
         L.marker([p.location.lat, p.location.lng], {
-          icon: pin(p.category, savedIds.has(p.id), p.id === selectedId, p.rating),
+          icon: pin(p.category, savedIds.has(p.id), p.id === selectedId, seenIds.has(p.id), p.rating),
           zIndexOffset: p.id === selectedId ? 500 : 0,
           title: p.name,
         }).on('click', () => select.current(p)),
       ),
     )
-  }, [group, places, savedIds, selectedId])
+  }, [group, places, savedIds, seenIds, selectedId])
   return null
 }
 
@@ -250,13 +255,13 @@ function Overlay({ className, children }: { className: string; children: ReactNo
   )
 }
 
-function SearchHere({ onSearch, loading }: { onSearch: (b: Bounds) => void; loading: boolean }) {
+function SearchHere({ onSearch, loading, raised }: { onSearch: (b: Bounds) => void; loading: boolean; raised: boolean }) {
   const map = useMap()
   const ref = useNoMapClicks<HTMLButtonElement>()
   return (
     <button
       ref={ref}
-      className="search-here"
+      className={`search-here ${raised ? 'raised' : ''}`}
       disabled={loading}
       onClick={() => {
         const b = map.getBounds()
@@ -315,6 +320,170 @@ function JumpTo({ open, setOpen, onJump }: { open: boolean; setOpen: (b: boolean
   )
 }
 
+/* ---------- Card strip ---------- */
+
+/** Moves the map to a place picked from the card strip, close enough that its pin stands alone. */
+function FlyTo({ target }: { target?: { loc: LatLng; n: number } }) {
+  const map = useMap()
+  useEffect(() => {
+    if (target) map.setView([target.loc.lat, target.loc.lng], Math.max(map.getZoom(), 17), { animate: true })
+  }, [map, target])
+  return null
+}
+
+/**
+ * One card per place along the bottom of the map. Swiping to a card picks its
+ * pin; tapping a pin brings its card to the middle.
+ */
+function Strip({
+  cards,
+  selectedId,
+  savedIds,
+  seenIds,
+  restoring,
+  origin,
+  apiKey,
+  showPhotos,
+  onPick,
+  onDetails,
+  onSkip,
+  onToggleSave,
+}: {
+  cards: Place[]
+  selectedId?: string
+  savedIds: Set<string>
+  seenIds: Set<string>
+  /** Showing the skipped places, so the skip button puts a place back */
+  restoring: boolean
+  origin?: LatLng
+  apiKey?: string
+  showPhotos?: boolean
+  onPick: (id: string) => void
+  onDetails: (id: string) => void
+  onSkip: (p: Place) => void
+  onToggleSave: (p: Place) => void
+}) {
+  const box = useNoMapClicks<HTMLDivElement>()
+  const pick = useRef(onPick)
+  pick.current = onPick
+  const sel = useRef(selectedId)
+  sel.current = selectedId
+
+  // A pin was tapped: bring its card to the middle.
+  useEffect(() => {
+    const el = box.current
+    if (!el || !selectedId) return
+    const card = [...el.children].find((c) => (c as HTMLElement).dataset.id === selectedId) as HTMLElement | undefined
+    if (!card) return
+    const left = card.offsetLeft - (el.clientWidth - card.offsetWidth) / 2
+    if (Math.abs(el.scrollLeft - left) > 4) el.scrollTo({ left, behavior: 'smooth' })
+  }, [box, selectedId])
+
+  // A swipe came to rest: pick the card in the middle.
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    let t = 0
+    const onScroll = () => {
+      clearTimeout(t)
+      t = window.setTimeout(() => {
+        const mid = el.scrollLeft + el.clientWidth / 2
+        let best: string | undefined
+        let dist = Infinity
+        for (const c of [...el.children] as HTMLElement[]) {
+          const d = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid)
+          if (d < dist) {
+            dist = d
+            best = c.dataset.id
+          }
+        }
+        if (best && best !== sel.current) pick.current(best)
+      }, 140)
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      clearTimeout(t)
+    }
+  }, [box])
+
+  return (
+    <div ref={box} className="map-strip">
+      {cards.map((p, i) => {
+        const on = p.id === selectedId
+        const saved = savedIds.has(p.id)
+        const dist = origin ? distanceMeters(origin, p.location) : undefined
+        const meta = [
+          p.typeLabel,
+          p.priceLevel !== undefined && p.priceLevel > 0 ? '¥'.repeat(p.priceLevel) : undefined,
+          dist !== undefined ? formatDistance(dist) : undefined,
+        ].filter(Boolean)
+        const photo = p.photoNames?.[0] ?? p.photoName
+        return (
+          <article
+            key={p.id}
+            data-id={p.id}
+            className={`strip-card ${on ? 'on' : ''} ${seenIds.has(p.id) && !on ? 'seen' : ''}`}
+            onClick={() => !on && onPick(p.id)}
+          >
+            <div className="strip-photo">
+              {apiKey && photo && <Photo placeId={p.id} photoNames={[photo]} apiKey={apiKey} auto={showPhotos} />}
+              <span className="strip-count">
+                {i + 1} / {cards.length}
+              </span>
+            </div>
+            <div className="strip-body">
+              <div className="strip-head">
+                <h3>{p.name}</h3>
+                {p.rating !== undefined && <b>{p.rating.toFixed(1)}</b>}
+              </div>
+              <div className="meta">
+                {meta.map((m, k) => (
+                  <span key={k}>{m}</span>
+                ))}
+                {p.openNow !== undefined && (
+                  <span className={p.openNow ? 'open' : 'closed'}>{p.openNow ? 'Open' : 'Closed'}</span>
+                )}
+              </div>
+              {seenIds.has(p.id) && !on && <div className="strip-seen">Already viewed</div>}
+              <div className="strip-actions" onClick={(e) => e.stopPropagation()}>
+                {p.category === 'food' ? (
+                  <a className="btn small tabelog" href={tabelogUrl(p)} target="_blank" rel="noreferrer">
+                    Tabelog
+                  </a>
+                ) : (
+                  <a className="btn small" href={directionsUrl(p)} target="_blank" rel="noreferrer">
+                    Go
+                  </a>
+                )}
+                <button className="btn small" onClick={() => onDetails(p.id)}>
+                  More
+                </button>
+                <button
+                  className="fav skip"
+                  onClick={() => onSkip(p)}
+                  aria-label={restoring ? 'Put back on the map' : 'Skip this place'}
+                  title={restoring ? 'Put back' : 'Skip'}
+                >
+                  <Icon name={restoring ? 'undo' : 'close'} size={16} />
+                </button>
+                <button
+                  className={`fav ${saved ? 'on' : ''}`}
+                  onClick={() => onToggleSave(p)}
+                  aria-label={saved ? 'Remove from saved' : 'Save'}
+                  aria-pressed={saved}
+                >
+                  <Icon name="heart" size={16} filled={saved} />
+                </button>
+              </div>
+            </div>
+          </article>
+        )
+      })}
+    </div>
+  )
+}
+
 function CloseOnMapTap({ onTap }: { onTap: () => void }) {
   useMapEvents({ click: onTap })
   return null
@@ -325,6 +494,11 @@ function CloseOnMapTap({ onTap }: { onTap: () => void }) {
 interface Props {
   places: Place[]
   savedIds: Set<string>
+  /** Places already looked at, and places hidden with Skip */
+  seenIds: Set<string>
+  skippedIds: Set<string>
+  onSeen: (id: string) => void
+  onSkip: (id: string, skip: boolean) => void
   me?: LatLng
   focus?: Place
   onToggleSave: (p: Place) => void
@@ -342,6 +516,10 @@ interface Props {
 export function MapView({
   places,
   savedIds,
+  seenIds,
+  skippedIds,
+  onSeen,
+  onSkip,
   me,
   focus,
   onToggleSave,
@@ -372,8 +550,48 @@ export function MapView({
       ),
     [places, filter, savedIds],
   )
-  const selected = shown.find((p) => p.id === selectedId)
-  const points = [...shown.map((p) => p.location), ...(me ? [me] : [])]
+  // Skipped places leave the map; the Skipped chip shows only those, to put one back.
+  const [showSkipped, setShowSkipped] = useState(false)
+  const skippedCount = useMemo(() => shown.filter((p) => skippedIds.has(p.id)).length, [shown, skippedIds])
+  useEffect(() => {
+    if (showSkipped && skippedCount === 0) setShowSkipped(false)
+  }, [showSkipped, skippedCount])
+  // Best rated first, so swiping works down from the top.
+  const cards = useMemo(
+    () =>
+      shown
+        .filter((p) => skippedIds.has(p.id) === showSkipped)
+        .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.ratingCount ?? 0) - (a.ratingCount ?? 0)),
+    [shown, skippedIds, showSkipped],
+  )
+  const selected = cards.find((p) => p.id === selectedId)
+  const [detailId, setDetailId] = useState<string>()
+  const detail = cards.find((p) => p.id === detailId)
+  const [flyTo, setFlyTo] = useState<{ loc: LatLng; n: number }>()
+  const points = [...cards.map((p) => p.location), ...(me ? [me] : [])]
+
+  // Looking at a place marks it as viewed.
+  const seenRef = useRef(onSeen)
+  seenRef.current = onSeen
+  const selectedKnown = selected?.id
+  useEffect(() => {
+    if (selectedKnown) seenRef.current(selectedKnown)
+  }, [selectedKnown])
+
+  const pickCard = (id: string) => {
+    const p = cards.find((c) => c.id === id)
+    if (!p) return
+    setFollowing(false)
+    setSelectedId(id)
+    setFlyTo({ loc: p.location, n: Date.now() })
+  }
+  const skipCard = (p: Place) => {
+    const i = cards.findIndex((c) => c.id === p.id)
+    const next = cards[i + 1] ?? cards[i - 1]
+    onSkip(p.id, !showSkipped)
+    setDetailId(undefined)
+    if (next && p.id === selectedId) pickCard(next.id)
+  }
   const start = focus?.location ?? me ?? TOKYO
 
   // Follow me: keep reading GPS while following.
@@ -420,6 +638,18 @@ export function MapView({
             {f === 'all' ? 'All' : f === 'food' ? 'Food' : f === 'shopping' ? 'Clothes' : 'Saved'}
           </button>
         ))}
+        {skippedCount > 0 && (
+          <button
+            className={`chip ${showSkipped ? 'on' : ''}`}
+            onClick={() => {
+              setSelectedId(undefined)
+              setShowSkipped(!showSkipped)
+            }}
+            aria-pressed={showSkipped}
+          >
+            Skipped ({skippedCount})
+          </button>
+        )}
       </div>
       <MapContainer center={[start.lat, start.lng]} zoom={15} minZoom={3} maxZoom={19} className="map" zoomControl={false}>
         {styleId === 'local' || vectorFailed ? (
@@ -432,6 +662,7 @@ export function MapView({
         <CloseOnMapTap
           onTap={() => {
             setSelectedId(undefined)
+            setDetailId(undefined)
             setStyleMenu(false)
             setJumpOpen(false)
           }}
@@ -447,7 +678,14 @@ export function MapView({
             setSelectedId(undefined)
           }}
         />
-        <Pins places={shown} savedIds={savedIds} selectedId={selectedId} onSelect={(p) => setSelectedId(p.id)} />
+        <Pins
+          places={cards}
+          savedIds={savedIds}
+          seenIds={seenIds}
+          selectedId={selectedId}
+          onSelect={(p) => setSelectedId(p.id)}
+        />
+        <FlyTo target={flyTo} />
         {me && <Marker position={[me.lat, me.lng]} icon={userIcon} interactive={false} zIndexOffset={1000} />}
 
         <Overlay className="map-controls">
@@ -496,25 +734,48 @@ export function MapView({
           )}
         </Overlay>
 
-        {!selected && (
+        {!detail && (
           <SearchHere
             loading={loading}
+            raised={cards.length > 0}
             onSearch={(b) => {
-              if (filter === 'saved') setFilter('all') // new finds would be hidden otherwise
+              // Search only for what the filter shows; Saved has nothing to search for, so it widens to All.
+              if (filter === 'saved') setFilter('all')
+              setShowSkipped(false)
               onSearchArea(b, filter === 'food' || filter === 'shopping' ? [filter] : ['food', 'shopping'])
             }}
           />
         )}
 
-        {selected && (
+        {cards.length > 0 && !detail && (
+          <Strip
+            cards={cards}
+            selectedId={selectedId}
+            savedIds={savedIds}
+            seenIds={seenIds}
+            restoring={showSkipped}
+            origin={me}
+            apiKey={apiKey}
+            showPhotos={showPhotos}
+            onPick={pickCard}
+            onDetails={(id) => {
+              setSelectedId(id)
+              setDetailId(id)
+            }}
+            onSkip={skipCard}
+            onToggleSave={onToggleSave}
+          />
+        )}
+
+        {detail && (
           <Overlay className="map-preview">
-            <button className="preview-close" onClick={() => setSelectedId(undefined)} aria-label="Close">
+            <button className="preview-close" onClick={() => setDetailId(undefined)} aria-label="Close">
               <Icon name="close" size={16} />
             </button>
             <PlaceCard
-              place={selected}
+              place={detail}
               origin={me}
-              saved={savedIds.has(selected.id)}
+              saved={savedIds.has(detail.id)}
               onToggleSave={onToggleSave}
               apiKey={apiKey}
               showPhoto={showPhotos}

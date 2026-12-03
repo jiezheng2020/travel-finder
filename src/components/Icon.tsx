@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export type IconName = 'food' | 'shop' | 'map' | 'heart' | 'gear' | 'key' | 'close' | 'pin'
+export type IconName = 'food' | 'shop' | 'map' | 'heart' | 'gear' | 'key' | 'close' | 'pin' | 'undo'
 
 const PATHS: Record<IconName, ReactNode> = {
   // Bowl with chopsticks
@@ -43,6 +43,12 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11Z" />
       <circle cx="12" cy="10" r="2" />
+    </>
+  ),
+  undo: (
+    <>
+      <path d="M4 9h10a5 5 0 0 1 0 10H8" />
+      <path d="m8 5-4 4 4 4" />
     </>
   ),
   close: <path d="M6 6l12 12M18 6 6 18" />,
