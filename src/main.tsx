@@ -7,9 +7,11 @@ import '@fontsource/shippori-mincho/latin-500.css'
 import '@fontsource/shippori-mincho/latin-700.css'
 import './index.css'
 import App from './App.tsx'
+import { Intro } from './components/Logo'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <Intro />
     <App />
   </StrictMode>,
 )

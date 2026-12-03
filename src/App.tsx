@@ -5,7 +5,7 @@ import { AddTabelog } from './components/AddTabelog'
 import { EditSaved } from './components/EditSaved'
 import { MapView } from './components/MapView'
 import { Icon } from './components/Icon'
-import { Loader, Logo } from './components/Logo'
+import { Loader } from './components/Logo'
 import { PlaceCard } from './components/PlaceCard'
 import { SearchPanel, type SearchRequest } from './components/SearchPanel'
 import { Settings } from './components/Settings'
@@ -91,17 +91,6 @@ export default function App() {
     setSeen,
     setSkipped,
   })
-
-  const [intro, setIntro] = useState<'play' | 'fade' | 'done'>('play')
-  useEffect(() => {
-    const quick = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const a = setTimeout(() => setIntro('fade'), quick ? 300 : 1500)
-    const b = setTimeout(() => setIntro('done'), quick ? 500 : 1900)
-    return () => {
-      clearTimeout(a)
-      clearTimeout(b)
-    }
-  }, [])
 
   const [guest, setGuest] = useStored('guest', false)
   const [skipKey, setSkipKey] = useState(false)
@@ -294,32 +283,22 @@ export default function App() {
   const savedShown = saved.filter((p) => savedFilter === 'all' || p.category === savedFilter)
 
   // Sign-in comes first, then the API key, then the app.
-  // Opening animation: plays over whatever screen comes first, then fades away.
-  const introEl = intro !== 'done' && (
-    <div className={`intro ${intro}`} aria-hidden="true">
-      <Logo size={132} motion="intro" />
-      <div className="intro-name">Japan Finder</div>
-    </div>
-  )
-  if (cloud.status === 'loading') return <>{introEl}<Splash text="Loading…" /></>
+  if (cloud.status === 'loading') return <Splash text="Loading…" />
   if (cloud.enabled && !signedIn && !guest)
     return (
       <>
-        {introEl}
         <Welcome cloud={cloud} onGuest={() => setGuest(true)} />
       </>
     )
   if (signedIn && !cloud.loaded)
     return (
       <>
-        {introEl}
         <Splash text="Loading your account…" />
       </>
     )
   if (!apiKey && !skipKey) {
     return (
       <>
-        {introEl}
         <KeySetup cloud={cloud} onSave={setApiKey} onSkip={() => setSkipKey(true)} />
       </>
     )
@@ -327,7 +306,6 @@ export default function App() {
 
   return (
     <div className="app">
-      {introEl}
       <header className="top">
         <div>
           <div className="kicker">

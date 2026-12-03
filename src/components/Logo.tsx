@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+
 /**
  * The Pin & Bowl logo, drawn inline so its parts can move.
  * `intro` plays once (the pin drops in, then the bowl and chopsticks arrive);
@@ -16,6 +18,43 @@ export function Logo({ size = 84, motion }: { size?: number; motion?: 'intro' | 
         <path className="l-sticks" d="M204 190l118-58M226 194l106-40" stroke="#1f1a17" strokeWidth="10" strokeLinecap="round" />
       </g>
     </svg>
+  )
+}
+
+/**
+ * Opening animation. It lives outside the app's screens (see main.tsx) so that
+ * moving from the loading screen to the app never restarts it, and it is
+ * skipped when the page reloads itself moments after opening (app updates).
+ */
+export function Intro() {
+  const [stage, setStage] = useState<'play' | 'fade' | 'done'>(() => {
+    try {
+      const last = Number(sessionStorage.getItem('introAt') || 0)
+      if (Date.now() - last < 15000) return 'done'
+      sessionStorage.setItem('introAt', String(Date.now()))
+    } catch {
+      /* no storage: just play */
+    }
+    return 'play'
+  })
+  useEffect(() => {
+    if (stage === 'done') return
+    const quick = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const a = setTimeout(() => setStage('fade'), quick ? 300 : 2400)
+    const b = setTimeout(() => setStage('done'), quick ? 500 : 2850)
+    return () => {
+      clearTimeout(a)
+      clearTimeout(b)
+    }
+    // Runs once: the timers must not restart when the stage changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  if (stage === 'done') return null
+  return (
+    <div className={`intro ${stage}`} aria-hidden="true">
+      <Logo size={132} motion="intro" />
+      <div className="intro-name">Japan Finder</div>
+    </div>
   )
 }
 
