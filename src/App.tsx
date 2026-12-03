@@ -439,6 +439,13 @@ export default function App() {
             skippedIds={skippedIds}
             onSeen={markSeen}
             onSkip={setSkip}
+            onClearSkipped={() => setSkipped([])}
+            onClearMap={() => {
+              // Saved places stay; the next Search this area starts from an empty map.
+              setResults({ food: null, shopping: null })
+              searchedAreas.current.clear()
+              setError('')
+            }}
             me={me}
             focus={mapFocus}
             onToggleSave={toggleSave}

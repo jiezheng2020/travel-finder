@@ -511,6 +511,10 @@ interface Props {
   skippedIds: Set<string>
   onSeen: (id: string) => void
   onSkip: (id: string, skip: boolean) => void
+  /** Put every skipped place back */
+  onClearSkipped: () => void
+  /** Drop the search results from the map, keeping saved places */
+  onClearMap: () => void
   me?: LatLng
   focus?: Place
   onToggleSave: (p: Place) => void
@@ -532,6 +536,8 @@ export function MapView({
   skippedIds,
   onSeen,
   onSkip,
+  onClearSkipped,
+  onClearMap,
   me,
   focus,
   onToggleSave,
@@ -681,6 +687,23 @@ export function MapView({
             aria-pressed={showSkipped}
           >
             Skipped ({skippedCount})
+          </button>
+        )}
+        {showSkipped && (
+          <button className="chip action" onClick={onClearSkipped}>
+            Put all back
+          </button>
+        )}
+        {!showSkipped && places.some((p) => !savedIds.has(p.id)) && (
+          <button
+            className="chip action"
+            onClick={() => {
+              setSelectedId(undefined)
+              setDetailId(undefined)
+              onClearMap()
+            }}
+          >
+            Clear map
           </button>
         )}
       </div>

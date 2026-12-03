@@ -285,3 +285,5 @@ textarea.input { resize: vertical; }
 .strip-actions .fav { width: 32px; height: 32px; }
 .strip-actions .fav.skip { margin-left: auto; }
 .skipped-note { margin-top: 20px; text-align: center; }
+.chip.action { background: transparent; border-color: var(--text); font-weight: 700; }
+.map-filters .chip.action { background: var(--surface); }
