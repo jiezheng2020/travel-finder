@@ -246,26 +246,6 @@ export default function App() {
     return [...byId.values()]
   }, [results, saved])
 
-  const exportSaved = () => {
-    const blob = new Blob([JSON.stringify(saved, null, 2)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `japan-finder-saved-${new Date().toISOString().slice(0, 10)}.json`
-    a.click()
-  }
-  const importSaved = (json: string) => {
-    try {
-      const list = JSON.parse(json) as Place[]
-      if (!Array.isArray(list)) throw new Error()
-      setSaved((s) => {
-        const ids = new Set(s.map((p) => p.id))
-        return [...s, ...list.filter((p) => p?.id && p.location && !ids.has(p.id))]
-      })
-    } catch {
-      setError('That backup file could not be read.')
-    }
-  }
-
   const showOnMap = (p: Place) => {
     setMapFocus(p)
     setMapFilter('all')
@@ -478,9 +458,6 @@ export default function App() {
           setApiKey={setApiKey}
           showPhotos={showPhotos}
           setShowPhotos={setShowPhotos}
-          savedCount={saved.length}
-          onExport={exportSaved}
-          onImport={importSaved}
           onClose={() => setSheet(null)}
           cloud={cloud}
         />

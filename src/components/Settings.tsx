@@ -15,9 +15,6 @@ export function Settings({
   setApiKey,
   showPhotos,
   setShowPhotos,
-  savedCount,
-  onExport,
-  onImport,
   onClose,
   cloud,
 }: {
@@ -25,9 +22,6 @@ export function Settings({
   setApiKey: (k: string) => void;
   showPhotos: boolean;
   setShowPhotos: (b: boolean) => void;
-  savedCount: number;
-  onExport: () => void;
-  onImport: (json: string) => void;
   onClose: () => void;
   cloud: CloudSync;
 }) {
@@ -116,29 +110,6 @@ export function Settings({
           />
           Stop just before the free allowance runs out
         </label>
-        {/* Signed-in accounts sync saved places, so a file backup is only for guests. */}
-        {!cloud.user && (
-          <label className="label">Saved places ({savedCount})</label>
-        )}
-        {!cloud.user && (
-          <div className="row">
-            <button className="btn" onClick={onExport}>
-              Back up
-            </button>
-            <label className="btn">
-              Restore
-              <input
-                type="file"
-                accept="application/json"
-                hidden
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  if (f) onImport(await f.text());
-                }}
-              />
-            </label>
-          </div>
-        )}
         <div className="row">
           <button
             className="btn primary"
