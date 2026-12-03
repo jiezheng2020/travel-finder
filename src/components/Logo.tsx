@@ -26,8 +26,9 @@ export function Logo({ size = 84, motion }: { size?: number; motion?: 'intro' | 
  * moving from the loading screen to the app never restarts it, and it is
  * skipped when the page reloads itself moments after opening (app updates).
  */
-export function Intro() {
+export function Intro({ force = false }: { force?: boolean }) {
   const [stage, setStage] = useState<'play' | 'fade' | 'done'>(() => {
+    if (force) return 'play'
     try {
       const last = Number(sessionStorage.getItem('introAt') || 0)
       if (Date.now() - last < 15000) return 'done'
@@ -64,6 +65,31 @@ export function Loader({ text }: { text: string }) {
     <div className="loader" role="status">
       <Logo size={56} motion="loop" />
       <span>{text}</span>
+    </div>
+  )
+}
+
+/** A page for looking at the animations on their own: open the app with #preview on the address. */
+export function Preview() {
+  const [run, setRun] = useState(0)
+  return (
+    <div className="gate">
+      {run > 0 && <Intro key={run} force />}
+      <div className="gate-card">
+        <h1>Animations</h1>
+        <p className="hint">Loading, large</p>
+        <div className="gate-logo">
+          <Logo size={132} motion="loop" />
+        </div>
+        <p className="hint">Loading, as it appears in lists and on the map</p>
+        <Loader text="Finding restaurants…" />
+        <button className="btn primary big" onClick={() => setRun((n) => n + 1)}>
+          Replay opening animation
+        </button>
+        <a className="link" href="./">
+          Back to the app
+        </a>
+      </div>
     </div>
   )
 }
