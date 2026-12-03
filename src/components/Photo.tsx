@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { photoUrl } from '../places'
 import { bumpUsage, canUse } from '../usage'
 
@@ -51,6 +52,7 @@ export function Photo({
   })
   const [index, setIndex] = useState(0)
   const [failed, setFailed] = useState<Set<number>>(new Set())
+  const [zoomed, setZoomed] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
   const allowed = canUse('photo')
 
@@ -105,6 +107,8 @@ export function Photo({
       <div
         ref={strip}
         className="gallery-strip"
+        // Tapping a photo opens it full screen.
+        onClick={() => setZoomed(true)}
         onScroll={(e) => {
           const el = e.currentTarget
           const i = Math.round(el.scrollLeft / el.clientWidth)
@@ -149,6 +153,125 @@ export function Photo({
           </span>
         </>
       )}
+      {zoomed && (
+        <Viewer
+          names={photoNames}
+          apiKey={apiKey}
+          start={index}
+          reached={reached}
+          failed={failed}
+          onReach={reach}
+          onFail={(i) => setFailed((f) => new Set(f).add(i))}
+          onClose={(i) => {
+            setZoomed(false)
+            setIndex(i)
+            const el = strip.current
+            if (el) el.scrollLeft = i * el.clientWidth
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+/** Full-screen photos: swipe sideways to move, swipe down or tap the cross to close. */
+function Viewer({
+  names,
+  apiKey,
+  start,
+  reached,
+  failed,
+  onReach,
+  onFail,
+  onClose,
+}: {
+  names: string[]
+  apiKey: string
+  start: number
+  reached: number
+  failed: Set<number>
+  onReach: (i: number) => void
+  onFail: (i: number) => void
+  onClose: (index: number) => void
+}) {
+  const strip = useRef<HTMLDivElement>(null)
+  const [index, setIndex] = useState(start)
+  const touch = useRef<{ x: number; y: number }>(undefined)
+  useLayoutEffect(() => {
+    const el = strip.current
+    if (el) el.scrollLeft = start * el.clientWidth
+    // Only on opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose(index)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [index, onClose])
+  const go = (i: number) => {
+    const el = strip.current
+    if (!el) return
+    const next = Math.max(0, Math.min(names.length - 1, i))
+    onReach(next)
+    el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' })
+  }
+  return createPortal(
+    <div
+      className="viewer"
+      role="dialog"
+      aria-label="Photos"
+      onClick={(e) => e.stopPropagation()}
+      onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+      onTouchEnd={(e) => {
+        const t = touch.current
+        if (!t) return
+        const dx = e.changedTouches[0].clientX - t.x
+        const dy = e.changedTouches[0].clientY - t.y
+        if (dy > 90 && dy > Math.abs(dx) * 1.5) onClose(index)
+      }}
+    >
+      <div
+        ref={strip}
+        className="viewer-strip"
+        onScroll={(e) => {
+          const el = e.currentTarget
+          const i = Math.round(el.scrollLeft / el.clientWidth)
+          if (i !== index) {
+            setIndex(i)
+            onReach(i)
+          }
+        }}
+      >
+        {names.map((name, i) => (
+          <div className="viewer-slide" key={name}>
+            {i <= reached && !failed.has(i) && (
+              // Same size as the small photo, so it is already loaded and not billed twice.
+              <img src={photoUrl(name, apiKey, 600)} alt="" onError={() => onFail(i)} />
+            )}
+          </div>
+        ))}
+      </div>
+      <button className="viewer-close" onClick={() => onClose(index)} aria-label="Close photos">
+        ×
+      </button>
+      {names.length > 1 && (
+        <>
+          {index > 0 && (
+            <button className="gallery-nav prev" onClick={() => go(index - 1)} aria-label="Previous photo">
+              ‹
+            </button>
+          )}
+          {index < names.length - 1 && (
+            <button className="gallery-nav next" onClick={() => go(index + 1)} aria-label="Next photo">
+              ›
+            </button>
+          )}
+          <span className="viewer-count">
+            {index + 1} / {names.length}
+          </span>
+        </>
+      )}
+    </div>,
+    document.body,
   )
 }
