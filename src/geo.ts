@@ -13,7 +13,7 @@ export function distanceMeters(a: LatLng, b: LatLng): number {
 
 export function formatDistance(m: number): string {
   if (m < 1000) return `${Math.round(m / 10) * 10} m`
-  return `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`
+  return m < 10000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000).toLocaleString('en-US')} km`
 }
 
 /** Walking time at ~80 m/min, the usual figure used in Japan. */

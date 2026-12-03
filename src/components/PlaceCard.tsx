@@ -42,7 +42,12 @@ export function PlaceCard({
   const meta = [
     p.typeLabel,
     p.priceLevel !== undefined && p.priceLevel > 0 ? '¥'.repeat(p.priceLevel) : undefined,
-    dist !== undefined ? `${formatDistance(dist)} · ${walkMinutes(dist)} min walk` : undefined,
+    // Walking time only when it is actually walkable.
+    dist === undefined
+      ? undefined
+      : dist <= 3000
+        ? `${formatDistance(dist)} · ${walkMinutes(dist)} min walk`
+        : `${formatDistance(dist)} away`,
   ].filter(Boolean)
   return (
     <article className="card">

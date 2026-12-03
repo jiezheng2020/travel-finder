@@ -129,11 +129,14 @@ export default function App() {
         origin = center = await locate()
         label = 'near you'
       } else {
-        // Use GPS for walking distance if we already have it; don't prompt.
-        origin = me
         const known = AREAS.find((a) => `${a.name}, ${a.city}` === req.areaName)
         center = known?.center
         label = `in ${req.areaName}`
+        // Distance is always from where you are, never from the area's centre.
+        // Use the last GPS fix; if there is none, ask in the background so the search
+        // is not held up. With no location, no distance is shown.
+        origin = me
+        if (!me) locate().catch(() => {})
       }
       // Same search from (about) the same spot within 30 minutes: reuse it.
       const cacheKey = JSON.stringify([
@@ -144,7 +147,12 @@ export default function App() {
       ])
       const hit = searchCache.current.get(cacheKey)
       if (!force && hit && Date.now() - hit.at < CACHE_MS) {
-        setResults((r) => ({ ...r, [category]: { ...hit.res, origin: origin ?? hit.res.origin, reused: true } }))
+        setResults((r) => ({
+          ...r,
+          [category]: origin
+            ? { ...hit.res, origin, reused: true }
+            : { ...hit.res, reused: true },
+        }))
         return
       }
       const { places, more } = await searchPlaces({
@@ -155,8 +163,6 @@ export default function App() {
         radiusMeters: req.mode === 'nearby' ? req.radius : 1500,
         areaName: req.mode === 'area' ? req.areaName : undefined,
       })
-      // With no GPS in area mode, measure from the area's centre.
-      if (!origin && center) origin = center
       // Tabelog link for the same place: the chosen area, or the preset area you are standing in.
       const area =
         req.mode === 'area'
@@ -337,7 +343,7 @@ export default function App() {
                   )}
                 </span>
                 <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-                  <option value="distance">Closest</option>
+                  <option value="distance">Closest to me</option>
                   <option value="rating">Top rated</option>
                 </select>
               </div>
@@ -350,11 +356,11 @@ export default function App() {
             {current?.places.length === 0 && <p className="empty">Nothing found. Try a wider radius.</p>}
             <div className="list">
               {current &&
-                sorted(listed, current.origin).map((p) => (
+                sorted(listed, me ?? current.origin).map((p) => (
                   <PlaceCard
                     key={p.id}
                     place={savedIds.has(p.id) ? (saved.find((s) => s.id === p.id) ?? p) : p}
-                    origin={current.origin}
+                    origin={me ?? current.origin}
                     saved={savedIds.has(p.id)}
                     onToggleSave={toggleSave}
                     apiKey={apiKey}
