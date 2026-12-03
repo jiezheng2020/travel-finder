@@ -1,6 +1,6 @@
 import type { LatLng, Place } from '../types'
 import { distanceMeters, formatDistance, walkMinutes } from '../geo'
-import { tabelogUrl, tabelogViaGoogleUrl } from '../links'
+import { tabelogUrl } from '../links'
 import { Directions } from './Directions'
 import { Icon } from './Icon'
 import { Photo } from './Photo'
@@ -91,11 +91,6 @@ export function PlaceCard({
           {p.category === 'food' && (
             <a className="btn tabelog" href={tabelogUrl(p)} target="_blank" rel="noreferrer">
               {p.tabelogUrl ? 'Tabelog (linked)' : 'Tabelog'}
-            </a>
-          )}
-          {p.category === 'food' && !p.tabelogUrl && (
-            <a className="btn" href={tabelogViaGoogleUrl(p)} target="_blank" rel="noreferrer">
-              via Google
             </a>
           )}
           <Directions place={p} />
