@@ -295,3 +295,19 @@ textarea.input { resize: vertical; }
 .gallery-dots i.on { opacity: 1; }
 .strip-photo .gallery-dots { display: none; }
 .strip-seen { font-style: normal; }
+
+/* Map: overflow menu, skipped view, photo flipping inside a map card */
+.map-filters { overflow: visible; }
+.chip.static { cursor: default; }
+.chip.more-btn { margin-left: auto; position: relative; padding: 5px 10px; display: flex; align-items: center; }
+.chip.more-btn .badge { position: absolute; top: -6px; left: auto; right: -6px; }
+.more-menu { position: absolute; top: 50px; right: 10px; z-index: 700; min-width: 210px; }
+.style-menu button:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
+.strip-photo { cursor: default; }
+.strip-photo .gallery-count { display: block; left: 5px; bottom: 5px; font-size: 10px; padding: 2px 6px; }
+.strip-photo .gallery-nav {
+  display: flex; align-items: center; top: 0; transform: none; width: 50%; height: 100%; border-radius: 0; padding: 0 2px;
+  background: transparent; color: #fffdf8; font-size: 26px; text-shadow: 0 0 4px #000, 0 0 2px #000;
+}
+.strip-photo .gallery-nav.prev { left: 0; justify-content: flex-start; }
+.strip-photo .gallery-nav.next { right: 0; justify-content: flex-end; }

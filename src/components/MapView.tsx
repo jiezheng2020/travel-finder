@@ -430,7 +430,7 @@ function Strip({
           p.priceLevel !== undefined && p.priceLevel > 0 ? '¥'.repeat(p.priceLevel) : undefined,
           dist !== undefined ? formatDistance(dist) : undefined,
         ].filter(Boolean)
-        const photo = p.photoNames?.[0] ?? p.photoName
+        const photos = p.photoNames ?? (p.photoName ? [p.photoName] : [])
         return (
           <article
             key={p.id}
@@ -438,16 +438,11 @@ function Strip({
             className={`strip-card ${on ? 'on' : ''} ${seenIds.has(p.id) && !on ? 'seen' : ''}`}
             onClick={() => !on && onPick(p.id)}
           >
-            {/* One photo here; tapping it opens the full card, where the photos can be swiped. */}
-            <div
-              className="strip-photo"
-              onClick={(e) => {
-                e.stopPropagation()
-                onDetails(p.id)
-              }}
-            >
-              {apiKey && photo && <Photo placeId={p.id} photoNames={[photo]} apiKey={apiKey} auto={showPhotos} />}
-              {(p.photoNames?.length ?? 0) > 1 && <span className="strip-count">{p.photoNames!.length} photos</span>}
+            {/* Swiping moves between cards, so photos flip by tapping the left or right half. */}
+            <div className="strip-photo" onClick={(e) => e.stopPropagation()}>
+              {apiKey && photos.length > 0 && (
+                <Photo placeId={p.id} photoNames={photos} apiKey={apiKey} auto={showPhotos} />
+              )}
             </div>
             <div className="strip-body">
               <div className="strip-head">
@@ -561,6 +556,7 @@ export function MapView({
   const [styleId, setStyleId] = useStored<StyleId>('mapStyle', 'liberty')
   const [styleMenu, setStyleMenu] = useState(false)
   const [jumpOpen, setJumpOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   // If the vector map can't load (offline, no WebGL) show the classic map for now.
   const [vectorFailed, setVectorFailed] = useState(false)
   const [selectedId, setSelectedId] = useState<string | undefined>(focus?.id)
@@ -679,42 +675,76 @@ export function MapView({
 
   return (
     <div className="map-wrap">
-      <div className="map-filters">
-        {(['all', 'food', 'shopping', 'saved'] as const).map((f) => (
-          <button key={f} className={`chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>
-            {f === 'all' ? 'All' : f === 'food' ? 'Food' : f === 'shopping' ? 'Clothes' : 'Saved'}
+      {showSkipped ? (
+        // Looking at the skipped places: the row turns into a short title with a way back.
+        <div className="map-filters">
+          <button className="chip" onClick={() => setShowSkipped(false)}>
+            ‹ Back
           </button>
-        ))}
-        {skippedCount > 0 && (
-          <button
-            className={`chip ${showSkipped ? 'on' : ''}`}
-            onClick={() => {
-              setSelectedId(undefined)
-              setShowSkipped(!showSkipped)
-            }}
-            aria-pressed={showSkipped}
-          >
-            Skipped ({skippedCount})
-          </button>
-        )}
-        {showSkipped && (
+          <span className="chip on static">Skipped ({skippedCount})</span>
           <button className="chip action" onClick={onClearSkipped}>
             Put all back
           </button>
-        )}
-        {!showSkipped && places.some((p) => !savedIds.has(p.id)) && (
+        </div>
+      ) : (
+        <div className="map-filters">
+          {(['all', 'food', 'shopping', 'saved'] as const).map((f) => (
+            <button key={f} className={`chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>
+              {f === 'all' ? 'All' : f === 'food' ? 'Food' : f === 'shopping' ? 'Clothes' : 'Saved'}
+            </button>
+          ))}
           <button
-            className="chip action"
+            className="chip more-btn"
             onClick={() => {
+              setStyleMenu(false)
+              setJumpOpen(false)
+              setMoreOpen(!moreOpen)
+            }}
+            aria-label="More map options"
+            aria-expanded={moreOpen}
+          >
+            <Icon name="dots" size={18} />
+            {skippedCount > 0 && <span className="badge">{skippedCount}</span>}
+          </button>
+        </div>
+      )}
+      {moreOpen && !showSkipped && (
+        <div className="style-menu more-menu" role="menu">
+          <button
+            role="menuitem"
+            disabled={skippedCount === 0}
+            onClick={() => {
+              setMoreOpen(false)
+              setSelectedId(undefined)
+              setShowSkipped(true)
+            }}
+          >
+            {skippedCount > 0 ? `Show skipped (${skippedCount})` : 'No skipped places'}
+          </button>
+          <button
+            role="menuitem"
+            disabled={skippedCount === 0}
+            onClick={() => {
+              setMoreOpen(false)
+              onClearSkipped()
+            }}
+          >
+            Put all skipped back
+          </button>
+          <button
+            role="menuitem"
+            disabled={!places.some((p) => !savedIds.has(p.id))}
+            onClick={() => {
+              setMoreOpen(false)
               setSelectedId(undefined)
               setDetailId(undefined)
               onClearMap()
             }}
           >
-            Clear map
+            Clear map (keeps saved)
           </button>
-        )}
-      </div>
+        </div>
+      )}
       <MapContainer center={[start.lat, start.lng]} zoom={15} minZoom={3} maxZoom={19} className="map" zoomControl={false}>
         {styleId === 'local' || vectorFailed ? (
           <TileLayer attribution={OSM_ATTR} maxZoom={19} url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
@@ -729,6 +759,7 @@ export function MapView({
             setDetailId(undefined)
             setStyleMenu(false)
             setJumpOpen(false)
+            setMoreOpen(false)
           }}
         />
         <JumpTo
