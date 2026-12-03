@@ -417,3 +417,11 @@ textarea.input { resize: vertical; }
   background: var(--text); color: var(--bg); border-radius: 4px; box-shadow: 0 4px 18px #0006; font-size: 14px; font-weight: 500;
 }
 .update-bar .btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: #fffdf8; }
+
+/* Sheets scroll instead of squeezing their contents (iOS Safari shrank the select until its text was clipped). */
+.sheet > * { flex-shrink: 0; }
+select.input {
+  min-height: 48px; line-height: 1.4; padding: 11px 40px 11px 14px; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b5f55' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 18px;
+}
