@@ -287,3 +287,11 @@ textarea.input { resize: vertical; }
 .skipped-note { margin-top: 20px; text-align: center; }
 .chip.action { background: transparent; border-color: var(--text); font-weight: 700; }
 .map-filters .chip.action { background: var(--surface); }
+.strip-photo { cursor: pointer; }
+.strip-actions .btn.small { padding: 0 8px; }
+.gallery-nav { width: 36px; height: 36px; font-size: 24px; background: #1f1a17cc; }
+.gallery-dots { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 5px; pointer-events: none; }
+.gallery-dots i { width: 6px; height: 6px; border-radius: 50%; background: #fffdf8; opacity: 0.5; box-shadow: 0 0 2px #0008; }
+.gallery-dots i.on { opacity: 1; }
+.strip-photo .gallery-dots { display: none; }
+.strip-seen { font-style: normal; }

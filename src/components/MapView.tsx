@@ -438,11 +438,16 @@ function Strip({
             className={`strip-card ${on ? 'on' : ''} ${seenIds.has(p.id) && !on ? 'seen' : ''}`}
             onClick={() => !on && onPick(p.id)}
           >
-            <div className="strip-photo">
+            {/* One photo here; tapping it opens the full card, where the photos can be swiped. */}
+            <div
+              className="strip-photo"
+              onClick={(e) => {
+                e.stopPropagation()
+                onDetails(p.id)
+              }}
+            >
               {apiKey && photo && <Photo placeId={p.id} photoNames={[photo]} apiKey={apiKey} auto={showPhotos} />}
-              <span className="strip-count">
-                {i + 1} / {cards.length}
-              </span>
+              {(p.photoNames?.length ?? 0) > 1 && <span className="strip-count">{p.photoNames!.length} photos</span>}
             </div>
             <div className="strip-body">
               <div className="strip-head">
@@ -457,7 +462,10 @@ function Strip({
                   <span className={p.openNow ? 'open' : 'closed'}>{p.openNow ? 'Open' : 'Closed'}</span>
                 )}
               </div>
-              {seenIds.has(p.id) && !on && <div className="strip-seen">Already viewed</div>}
+              <div className="strip-seen">
+                {i + 1} of {cards.length}
+                {seenIds.has(p.id) && !on && ' · Already viewed'}
+              </div>
               <div className="strip-actions" onClick={(e) => e.stopPropagation()}>
                 {p.category === 'food' ? (
                   <a className="btn small tabelog" href={tabelogUrl(p)} target="_blank" rel="noreferrer">
@@ -465,7 +473,7 @@ function Strip({
                   </a>
                 ) : (
                   <a className="btn small" href={directionsUrl(p)} target="_blank" rel="noreferrer">
-                    Go
+                    Directions
                   </a>
                 )}
                 <button className="btn small" onClick={() => onDetails(p.id)}>

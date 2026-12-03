@@ -142,6 +142,11 @@ export function Photo({
           <span className="gallery-count">
             {index + 1} / {photoNames.length}
           </span>
+          <span className="gallery-dots" aria-hidden="true">
+            {photoNames.map((name, i) => (
+              <i key={name} className={i === index ? 'on' : ''} />
+            ))}
+          </span>
         </>
       )}
     </div>
