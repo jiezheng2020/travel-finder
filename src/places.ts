@@ -22,6 +22,7 @@ const FIELDS = [
 const TYPES: Record<Category, string[]> = {
   food: ['restaurant'],
   shopping: ['clothing_store', 'shoe_store'],
+  cafe: ['cafe', 'coffee_shop', 'bakery', 'dessert_shop', 'ice_cream_shop', 'tea_house', 'confectionery', 'donut_shop'],
 }
 
 const PRICE: Record<string, number> = {
@@ -182,11 +183,22 @@ const fieldMask = (withPhotos?: boolean, paged = true) =>
 const convert = (raw: ApiPlace[] | undefined, category: Category) =>
   (raw ?? []).map((p) => toPlace(p, category)).filter((p): p is Place => p !== null)
 
-const DEFAULT_QUERY: Record<Category, string> = { food: 'restaurants', shopping: 'clothing stores' }
+/** Place types Google has had the longest, used if it rejects one of the newer ones above. */
+const SAFE_TYPES: Partial<Record<Category, string[]>> = { cafe: ['cafe', 'bakery'] }
+
+/** Categories whose full type list Google refused this session. */
+const rejected = new Set<Category>()
+
+const DEFAULT_QUERY: Record<Category, string> = {
+  food: 'restaurants',
+  shopping: 'clothing stores',
+  cafe: 'cafes, bakeries and dessert shops',
+}
 
 function textBody(category: Category, textQuery: string, language: string): Record<string, unknown> {
   const body: Record<string, unknown> = { textQuery, pageSize: 20, languageCode: language, regionCode: 'JP' }
-  // Text Search only accepts a single includedType.
+  // Text Search only accepts a single includedType. Cafés and sweets span several
+  // types, so that search relies on its wording instead.
   if (category === 'food') body.includedType = 'restaurant'
   return body
 }
@@ -215,14 +227,26 @@ export async function searchPlaces(o: SearchOptions): Promise<SearchResult> {
     // Plain "what's around me": Nearby Search ranked by distance. It returns at
     // most 20 and cannot page, so "more" continues with a Text Search around
     // the same spot.
-    const json = await call('places:searchNearby', o.apiKey, fieldMask(o.withPhotos, false), {
-      includedTypes: TYPES[o.category],
-      maxResultCount: 20,
-      rankPreference: 'DISTANCE',
-      locationRestriction: circle,
-      languageCode: language,
-      regionCode: 'JP',
-    })
+    const nearby = (types: string[]) =>
+      call('places:searchNearby', o.apiKey, fieldMask(o.withPhotos, false), {
+        includedTypes: types,
+        maxResultCount: 20,
+        rankPreference: 'DISTANCE',
+        locationRestriction: circle,
+        languageCode: language,
+        regionCode: 'JP',
+      })
+    const safe = SAFE_TYPES[o.category]
+    const json =
+      safe && rejected.has(o.category)
+        ? await nearby(safe)
+        : await nearby(TYPES[o.category]).catch((e) => {
+            // A type name Google does not accept fails the whole request (unbilled):
+            // retry with the basics, and go straight to them for the rest of this session.
+            if (!safe || e instanceof QuotaError || e instanceof LimitError) throw e
+            rejected.add(o.category)
+            return nearby(safe)
+          })
     const body = textBody(o.category, DEFAULT_QUERY[o.category], language)
     body.locationRestriction = { rectangle: boundsAround(o.center!, radius) }
     const places = convert(json.places, o.category)

@@ -10,7 +10,8 @@ export interface SearchRequest {
 }
 
 const KEYWORDS: Record<Category, string[]> = {
-  food: ['Ramen', 'Sushi', 'Yakiniku', 'Izakaya', 'Tonkatsu', 'Udon', 'Yakitori', 'Okonomiyaki', 'Cafe'],
+  food: ['Ramen', 'Sushi', 'Yakiniku', 'Izakaya', 'Tonkatsu', 'Udon', 'Yakitori', 'Okonomiyaki', 'Soba'],
+  cafe: ['Coffee', 'Bakery', 'Dessert', 'Matcha', 'Parfait', 'Pancakes', 'Kakigori', 'Kissaten'],
   shopping: ['Vintage', 'Streetwear', 'Sneakers', 'Department store', 'Uniqlo', 'Designer', 'Thrift'],
 }
 
@@ -117,7 +118,13 @@ export function SearchPanel({ category, loading, onSearch, initial }: Props) {
       <div className="row">
         <input
           className="input"
-          placeholder={category === 'food' ? 'Any food (e.g. ramen)' : 'Any style (e.g. vintage)'}
+          placeholder={
+            category === 'food'
+              ? 'Any food (e.g. ramen)'
+              : category === 'cafe'
+                ? 'Any café or sweet (e.g. matcha)'
+                : 'Any style (e.g. vintage)'
+          }
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
           enterKeyHint="search"

@@ -15,7 +15,7 @@ import { tabelogBrowseUrl } from './links'
 import { searchBounds, searchMore, searchPlaces, type Bounds, type MoreCursor } from './places'
 import { useStored } from './storage'
 import { useCloudSync } from './sync'
-import type { Category, LatLng, Place } from './types'
+import { CATEGORIES, type Category, type LatLng, type Place } from './types'
 
 type Tab = Category | 'saved' | 'map'
 type Sort = 'distance' | 'rating'
@@ -37,20 +37,28 @@ interface Results {
   tabelogLabel?: string
 }
 
+const TAB_TITLE: Record<Category, string> = { food: 'Eat', cafe: 'Cafés', shopping: 'Shop' }
+const NOUN: Record<Category, string> = { food: 'restaurants', cafe: 'cafés and sweets', shopping: 'shops' }
+const FILTER_LABEL: Record<Category, string> = { food: 'Food', cafe: 'Cafés', shopping: 'Clothes' }
+
 export default function App() {
   const [tab, setTab] = useStored<Tab>('tab', 'food')
   const [apiKey, setApiKey] = useStored('apiKey', ENV_KEY)
   // Whether the first photo loads without a tap. Each photo is a billed Google request.
   const [showPhotos, setShowPhotos] = useStored('photosAuto', true)
   const [saved, setSaved] = useStored<Place[]>('saved', [])
-  const [lastReq, setLastReq] = useStored<Record<Category, SearchRequest>>('lastReq', {
+  const [storedReq, setLastReq] = useStored<Partial<Record<Category, SearchRequest>>>('lastReq', {})
+  // Phones that stored this before a category existed have no entry for it yet.
+  const lastReq: Record<Category, SearchRequest> = {
     food: DEFAULT_REQ,
+    cafe: DEFAULT_REQ,
     shopping: DEFAULT_REQ,
-  })
+    ...storedReq,
+  }
   // Results last only for this app session: Google's terms don't allow keeping them longer.
   const [results, setResults] = useStored<Record<Category, Results | null>>(
     'results',
-    { food: null, shopping: null },
+    { food: null, cafe: null, shopping: null },
     { session: true },
   )
   /** Recent searches, so repeating one costs nothing. Cleared when the app closes. */
@@ -64,7 +72,7 @@ export default function App() {
   const [sheet, setSheet] = useState<'settings' | 'addTabelog' | null>(null)
   const [editing, setEditing] = useState<Place | null>(null)
   const [mapFocus, setMapFocus] = useState<Place>()
-  const [mapFilter, setMapFilter] = useState<'all' | 'food' | 'shopping' | 'saved'>('all')
+  const [mapFilter, setMapFilter] = useState<'all' | Category | 'saved'>('all')
   const [savedFilter, setSavedFilter] = useState<'all' | Category>('all')
 
   // Map progress: ids only, which is all Google's terms let us keep.
@@ -173,8 +181,12 @@ export default function App() {
               .sort((x, y) => x.d - y.d)[0]?.a
       const areaJa = area?.ja ?? (req.mode === 'area' ? req.areaName : undefined)
       const tabelogBrowse =
-        category === 'food' && areaJa
-          ? tabelogBrowseUrl({ areaJa, areaPath: area?.tabelog, keyword: req.keyword })
+        category !== 'shopping' && areaJa
+          ? tabelogBrowseUrl({
+              areaJa,
+              areaPath: area?.tabelog,
+              keyword: req.keyword.trim() || (category === 'cafe' ? 'cafe' : ''),
+            })
           : undefined
       const tabelogLabel = area ? `in ${area.name}` : label
       const res: Results = { places, origin, label, tabelogBrowse, tabelogLabel, more, cacheKey }
@@ -264,7 +276,7 @@ export default function App() {
 
   const mapPlaces = useMemo(() => {
     const byId = new Map<string, Place>()
-    for (const r of [results.food, results.shopping]) r?.places.forEach((p) => byId.set(p.id, p))
+    for (const c of CATEGORIES) results[c]?.places.forEach((p) => byId.set(p.id, p))
     saved.forEach((p) => byId.set(p.id, p))
     return [...byId.values()]
   }, [results, saved])
@@ -275,7 +287,7 @@ export default function App() {
     setTab('map')
   }
 
-  const category: Category | null = tab === 'food' || tab === 'shopping' ? tab : null
+  const category: Category | null = tab === 'food' || tab === 'cafe' || tab === 'shopping' ? tab : null
   const current = category ? results[category] : null
   // Places skipped on the map stay out of the lists too, on every new search.
   const listed = current ? current.places.filter((p) => !skippedIds.has(p.id)) : []
@@ -317,7 +329,7 @@ export default function App() {
                   ? lastReq[tab].areaName
                   : 'Near me'}
           </div>
-          <h1>{tab === 'food' ? 'Eat' : tab === 'shopping' ? 'Shop' : tab === 'saved' ? 'Saved' : 'Map'}</h1>
+          <h1>{category ? TAB_TITLE[category] : tab === 'saved' ? 'Saved' : 'Map'}</h1>
         </div>
         <button className="icon-btn" onClick={() => setSheet('settings')} aria-label="Settings">
           <Icon name="gear" size={20} />
@@ -350,7 +362,7 @@ export default function App() {
             {current && (
               <div className="results-head">
                 <span>
-                  {listed.length} {category === 'food' ? 'restaurants' : 'shops'} {current.label}
+                  {listed.length} {NOUN[category]} {current.label}
                   {current.reused && (
                     <button className="link refresh" onClick={() => runSearch(category, lastReq[category], true)}>
                       ↻ refresh
@@ -368,7 +380,7 @@ export default function App() {
                 Browse Tabelog's own list {current.tabelogLabel ?? current.label} ›
               </a>
             )}
-            {loading && <Loader text={current ? 'Loading…' : category === 'food' ? 'Finding restaurants…' : 'Finding shops…'} />}
+            {loading && <Loader text={current ? 'Loading…' : `Finding ${NOUN[category]}…`} />}
             {current?.places.length === 0 && <p className="empty">Nothing found. Try a wider radius.</p>}
             <div className="list">
               {current &&
@@ -398,9 +410,7 @@ export default function App() {
             )}
             {!current && apiKey && (
               <p className="empty">
-                {category === 'food'
-                  ? 'Tap Search to see restaurants around you, or pick an area.'
-                  : 'Tap Search to see clothing shops around you, or pick an area.'}
+                Tap Search to see {NOUN[category]} around you, or pick an area.
               </p>
             )}
           </>
@@ -410,13 +420,13 @@ export default function App() {
           <>
             <div className="saved-bar">
               <div className="chips">
-                {(['all', 'food', 'shopping'] as const).map((f) => (
+                {(['all', ...CATEGORIES] as const).map((f) => (
                   <button
                     key={f}
                     className={`chip ${savedFilter === f ? 'on' : ''}`}
                     onClick={() => setSavedFilter(f)}
                   >
-                    {f === 'all' ? 'All' : f === 'food' ? 'Food' : 'Clothes'}
+                    {f === 'all' ? 'All' : FILTER_LABEL[f]}
                   </button>
                 ))}
               </div>
@@ -464,7 +474,7 @@ export default function App() {
             onClearSkipped={() => setSkipped([])}
             onClearMap={() => {
               // Saved places stay; the next Search this area starts from an empty map.
-              setResults({ food: null, shopping: null })
+              setResults({ food: null, cafe: null, shopping: null })
               searchedAreas.current.clear()
               setError('')
             }}
@@ -490,6 +500,7 @@ export default function App() {
         {(
           [
             ['food', 'food', 'Eat'],
+            ['cafe', 'cup', 'Cafés'],
             ['shopping', 'shop', 'Shop'],
             ['map', 'map', 'Map'],
             ['saved', 'heart', 'Saved'],

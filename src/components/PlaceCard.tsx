@@ -89,7 +89,7 @@ export function PlaceCard({
         <div className="address">{p.address}</div>
         {p.note && <div className="note">{p.note}</div>}
         <div className="actions">
-          {p.category === 'food' && (
+          {p.category !== 'shopping' && (
             <a className="btn tabelog" href={tabelogUrl(p)} target="_blank" rel="noreferrer">
               {p.tabelogUrl ? 'Tabelog (linked)' : 'Tabelog'}
             </a>

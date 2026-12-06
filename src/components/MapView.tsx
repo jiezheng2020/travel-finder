@@ -8,7 +8,7 @@ import 'leaflet.markercluster/dist/MarkerCluster.css'
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import type { Bounds } from '../places'
 import { useStored } from '../storage'
-import type { Category, LatLng, Place } from '../types'
+import { CATEGORIES, type Category, type LatLng, type Place } from '../types'
 import { AREAS, CITIES } from '../areas'
 import { Icon } from './Icon'
 import { Photo } from './Photo'
@@ -458,7 +458,7 @@ function Strip({
                 )}
               </div>
               <div className="strip-actions" onClick={(e) => e.stopPropagation()}>
-                {p.category === 'food' && (
+                {p.category !== 'shopping' && (
                   <a className="btn small tabelog" href={tabelogUrl(p)} target="_blank" rel="noreferrer">
                     Tabelog
                   </a>
@@ -523,7 +523,7 @@ interface Props {
   onError: (msg: string) => void
   loading: boolean
   onSearchArea: (b: Bounds, categories: Category[]) => void
-  filter: 'all' | 'food' | 'shopping' | 'saved'
+  filter: 'all' | Category | 'saved'
   setFilter: (f: Props['filter']) => void
   apiKey?: string
   showPhotos?: boolean
@@ -682,9 +682,9 @@ export function MapView({
         </div>
       ) : (
         <div className="map-filters">
-          {(['all', 'food', 'shopping', 'saved'] as const).map((f) => (
+          {(['all', ...CATEGORIES, 'saved'] as const).map((f) => (
             <button key={f} className={`chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>
-              {f === 'all' ? 'All' : f === 'food' ? 'Food' : f === 'shopping' ? 'Clothes' : 'Saved'}
+              {f === 'all' ? 'All' : f === 'food' ? 'Food' : f === 'cafe' ? 'Cafés' : f === 'shopping' ? 'Clothes' : 'Saved'}
             </button>
           ))}
           <button
@@ -830,7 +830,7 @@ export function MapView({
               // Search only for what the filter shows; Saved has nothing to search for, so it widens to All.
               if (filter === 'saved') setFilter('all')
               setShowSkipped(false)
-              onSearchArea(b, filter === 'food' || filter === 'shopping' ? [filter] : ['food', 'shopping'])
+              onSearchArea(b, filter === 'all' || filter === 'saved' ? CATEGORIES : [filter])
             }}
           />
         )}

@@ -1,4 +1,7 @@
-export type Category = 'food' | 'shopping'
+/** food = restaurants; cafe = cafés, bakeries and sweets; shopping = clothes */
+export type Category = 'food' | 'cafe' | 'shopping'
+
+export const CATEGORIES: Category[] = ['food', 'cafe', 'shopping']
 
 export interface LatLng {
   lat: number

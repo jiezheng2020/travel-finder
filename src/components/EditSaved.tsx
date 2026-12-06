@@ -26,7 +26,7 @@ export function EditSaved({
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-        {place.category === 'food' && (
+        {place.category !== 'shopping' && (
           <>
             <label className="label">Tabelog link</label>
             <input
