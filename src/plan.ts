@@ -15,10 +15,28 @@ export const SLOT_LABEL: Record<Slot, string> = {
   alt: 'Alternatives',
 }
 
+export interface PlanItem {
+  id: string
+  slot: Slot
+  /** A table is booked */
+  reserved?: boolean
+  /** Booking time, 24-hour "HH:MM" */
+  time?: string
+}
+
+/** "19:30" as "7:30 PM". */
+export function timeLabel(t: string | undefined): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t ?? '')
+  if (!m) return ''
+  const h = Number(m[1])
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`
+}
+export const reservedLabel = (time?: string) => (timeLabel(time) ? `Reserved ${timeLabel(time)}` : 'Reserved')
+
 export interface PlanDay {
   city?: string
   /** Saved places (by id) and where in the day they sit */
-  items: { id: string; slot: Slot }[]
+  items: PlanItem[]
 }
 
 /** Trip plan: dates as YYYY-MM-DD, and what is pencilled in for each day. */
@@ -58,10 +76,18 @@ export function addToDay(plan: Plan, date: string, id: string, slot: Slot, city?
         ...day,
         // The first place put on a day says which city that day is in.
         city: day.city ?? city,
-        items: [...day.items.filter((i) => i.id !== id), { id, slot }],
+        // Moving a place between slots keeps its reservation.
+        items: [...day.items.filter((i) => i.id !== id), { ...day.items.find((i) => i.id === id), id, slot }],
       },
     },
   }
+}
+
+export function setReservation(plan: Plan, date: string, id: string, reserved: boolean, time?: string): Plan {
+  const day = plan.days[date]
+  if (!day) return plan
+  const items = day.items.map((i) => (i.id === id ? { id: i.id, slot: i.slot, ...(reserved ? { reserved: true, ...(time ? { time } : {}) } : {}) } : i))
+  return { ...plan, days: { ...plan.days, [date]: { ...day, items } } }
 }
 
 export function removeFromDay(plan: Plan, date: string, id: string): Plan {
@@ -94,6 +120,7 @@ export interface SharedItem {
   /** note */ o?: string
   /** Tabelog region, for the search */ r?: string
   /** Google rating */ g?: number
+  /** reserved: the booking time as "HH:MM", or "" when no time was given */ b?: string
   /** kind of place, e.g. "Ramen restaurant" */ y?: string
   /** pictures: Google photo addresses that need no key (shortened). One string in older links. */ p?: string | string[]
 }
@@ -132,6 +159,7 @@ export function toShared(
           if (p.note) item.o = p.note
           if (p.rating !== undefined) item.g = p.rating
           if (p.typeLabel) item.y = p.typeLabel
+          if (it.reserved) item.b = it.time ?? ''
           const pics = photos[p.id]
           if (pics?.length) item.p = pics.map((u) => (u.startsWith(PHOTO_HOST) ? u.slice(PHOTO_HOST.length) : u))
           return [item]

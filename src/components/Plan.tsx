@@ -12,6 +12,8 @@ import {
   daysOf,
   encodeShared,
   removeFromDay,
+  reservedLabel,
+  setReservation,
   shareLink,
   slotOf,
   toShared,
@@ -264,7 +266,8 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap, apiKey }: Props) {
 
   const range = `${dayLabel(days[0])} to ${dayLabel(days[days.length - 1])}`
   const openItem = open && byId.get(open.id)
-  const openRaw = open && plan.days[open.date]?.items.find((i) => i.id === open.id)?.slot
+  const openEntry = open ? plan.days[open.date]?.items.find((i) => i.id === open.id) : undefined
+  const openRaw = openEntry?.slot
   const openSlot = openRaw ? slotOf(openRaw) : undefined
   const pickDay = picking && plan.days[picking.date]
   const eats = saved.filter((p) => p.category !== 'shopping')
@@ -326,6 +329,7 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap, apiKey }: Props) {
                           <span>
                             <b>{p.name}</b>
                             <small>{[p.typeLabel, p.rating?.toFixed(1)].filter(Boolean).join(' · ')}</small>
+                            {i.reserved && <small className="reserved">{reservedLabel(i.time)}</small>}
                           </span>
                         </button>
                       )
@@ -408,6 +412,25 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap, apiKey }: Props) {
               Map
             </button>
           </div>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={!!openEntry?.reserved}
+              onChange={(e) => setPlan((p) => setReservation(p, open.date, open.id, e.target.checked, openEntry?.time))}
+            />
+            Reserved
+          </label>
+          {openEntry?.reserved && (
+            <label className="label reserve-time">
+              Time
+              <input
+                className="input"
+                type="time"
+                value={openEntry.time ?? ''}
+                onChange={(e) => setPlan((p) => setReservation(p, open.date, open.id, true, e.target.value || undefined))}
+              />
+            </label>
+          )}
           <label className="label">Move to</label>
           <div className="chips wrap">
             {SLOTS.map((s) => (

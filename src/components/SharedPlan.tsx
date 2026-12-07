@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { tabelogSearchUrl } from '../links'
-import { SHARE_HASH, SLOTS, SLOT_LABEL, dayLabel, decodeShared, sharedPhotos, slotOf, type SharedItem, type SharedPlan as Data } from '../plan'
+import { SHARE_HASH, SLOTS, SLOT_LABEL, dayLabel, reservedLabel, decodeShared, sharedPhotos, slotOf, type SharedItem, type SharedPlan as Data } from '../plan'
 import { Loader, Logo } from './Logo'
 
 const mapsUrl = (i: SharedItem) =>
@@ -105,6 +105,7 @@ export function SharedPlan() {
                       <div className="sp-media">
                         <Pics urls={sharedPhotos(i.p)} />
                         <span className={`sp-slot ${slot === 'alt' ? 'alt' : ''}`}>{slot === 'alt' ? 'Alternative' : SLOT_LABEL[slot]}</span>
+                        {i.b !== undefined && <span className="sp-reserved">{reservedLabel(i.b)}</span>}
                       </div>
                       <div className="sp-name">{i.n}</div>
                       {(i.y || i.g !== undefined) && <small className="sp-meta">{[i.y, i.g?.toFixed(1)].filter(Boolean).join(' · ')}</small>}
@@ -132,6 +133,7 @@ export function SharedPlan() {
                   {open.g !== undefined && <b>{open.g.toFixed(1)}</b>}
                 </p>
               )}
+              {open.b !== undefined && <p className="sp-reserved-line">{reservedLabel(open.b)}</p>}
               {open.a && <p className="hint">{open.a}</p>}
               {open.o && <div className="note">{open.o}</div>}
               <Links item={open} />

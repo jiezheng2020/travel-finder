@@ -549,3 +549,14 @@ select.input {
 .sp-meta { color: var(--muted); font-size: 12px; margin-top: -3px; }
 .sp-detail-meta { margin: 0; color: var(--muted); font-size: 14px; display: flex; gap: 10px; align-items: baseline; }
 .sp-detail-meta b { color: var(--accent); font-family: var(--serif); font-size: 18px; }
+
+/* Reservations */
+.plan-item small.reserved { color: var(--accent); font-weight: 700; }
+.reserve-time { display: flex; align-items: center; gap: 12px; }
+.reserve-time input[type="time"] { flex: 1; min-height: 44px; -webkit-appearance: none; appearance: none; }
+.sp-reserved {
+  position: absolute; left: 6px; bottom: 6px; background: #b8301c; color: #fffdf8; font-size: 11px; font-weight: 700;
+  padding: 3px 7px; border-radius: 3px;
+}
+.sp-media:has(.sp-reserved) .sp-dots { justify-content: flex-end; padding-right: 8px; box-sizing: border-box; }
+.sp-reserved-line { margin: 0; color: var(--accent); font-weight: 700; }
