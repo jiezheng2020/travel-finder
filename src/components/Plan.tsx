@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CITIES, cityOf } from '../areas'
 import { tabelogUrl } from '../links'
@@ -13,6 +13,7 @@ import {
   encodeShared,
   removeFromDay,
   shareLink,
+  slotOf,
   toShared,
   tripDays,
   type Plan,
@@ -21,6 +22,9 @@ import {
 import type { Place } from '../types'
 import { Directions } from './Directions'
 import { Icon } from './Icon'
+import { photoPublicUrl } from '../places'
+import { bumpUsage, canUse } from '../usage'
+import { Thumb } from './Photo'
 import { japaneseName } from './Share'
 
 type SetPlan = (f: (p: Plan) => Plan) => void
@@ -127,7 +131,7 @@ export function AddToDay({ place, plan, setPlan, onClose }: { place: Place; plan
               onClose()
             }}
           >
-            {s === 'alt' ? 'Alternative for that day' : SLOT_LABEL[s]}
+            {s === 'alt' ? 'Alternative' : SLOT_LABEL[s]}
           </button>
         ))}
       </div>
@@ -141,8 +145,10 @@ export function AddToDay({ place, plan, setPlan, onClose }: { place: Place; plan
 }
 
 /** Builds the read-only link, then hands it to the phone's share sheet. */
-function ShareDays({ plan, dates, saved, title, onClose }: { plan: Plan; dates: string[]; saved: Place[]; title: string; onClose: () => void }) {
+function ShareDays({ plan, dates, saved, title, apiKey, onClose }: { plan: Plan; dates: string[]; saved: Place[]; title: string; apiKey?: string; onClose: () => void }) {
   const [url, setUrl] = useState('')
+  const [pics, setPics] = useState(true)
+  const photoCache = useRef<Record<string, string>>({})
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     let off = false
@@ -158,14 +164,26 @@ function ShareDays({ plan, dates, saved, title, onClose }: { plan: Plan; dates: 
             if (ja !== p.name) names[p.id] = ja
           }),
       )
-      const link = shareLink(await encodeShared(toShared(plan, dates, saved, names)))
+      // Pictures: ask Google for an address the other person can load without a key.
+      const photos = photoCache.current
+      if (pics && apiKey)
+        await Promise.all(
+          saved
+            .filter((p) => ids.has(p.id) && !photos[p.id] && (p.photoNames?.[0] ?? p.photoName) && canUse('photo'))
+            .map(async (p) => {
+              bumpUsage('photo')
+              const u = await photoPublicUrl((p.photoNames?.[0] ?? p.photoName)!, apiKey)
+              if (u) photos[p.id] = u
+            }),
+        )
+      const link = shareLink(await encodeShared(toShared(plan, dates, saved, names, pics ? photos : {})))
       if (!off) setUrl(link)
     })()
     return () => {
       off = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [pics])
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url)
@@ -188,6 +206,18 @@ function ShareDays({ plan, dates, saved, title, onClose }: { plan: Plan; dates: 
       <button className="btn big" disabled={!url} onClick={copy}>
         {copied ? 'Copied' : url ? 'Copy link' : 'Preparing link…'}
       </button>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={pics}
+          onChange={(e) => {
+            setUrl('')
+            setCopied(false)
+            setPics(e.target.checked)
+          }}
+        />
+        Include pictures (makes the link longer)
+      </label>
     </Sheet>
   )
 }
@@ -197,10 +227,11 @@ interface Props {
   setPlan: SetPlan
   saved: Place[]
   onShowOnMap: (p: Place) => void
+  apiKey?: string
 }
 
 /** The Plan view inside Saved: one block per trip day, with meal slots and alternatives. */
-export function PlanView({ plan, setPlan, saved, onShowOnMap }: Props) {
+export function PlanView({ plan, setPlan, saved, onShowOnMap, apiKey }: Props) {
   const days = tripDays(plan)
   const byId = new Map(saved.map((p) => [p.id, p]))
   const [editDates, setEditDates] = useState(false)
@@ -219,7 +250,8 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap }: Props) {
 
   const range = `${dayLabel(days[0])} to ${dayLabel(days[days.length - 1])}`
   const openItem = open && byId.get(open.id)
-  const openSlot = open && plan.days[open.date]?.items.find((i) => i.id === open.id)?.slot
+  const openRaw = open && plan.days[open.date]?.items.find((i) => i.id === open.id)?.slot
+  const openSlot = openRaw ? slotOf(openRaw) : undefined
   const pickDay = picking && plan.days[picking.date]
   const eats = saved.filter((p) => p.category !== 'shopping')
   const pickList = picking
@@ -267,7 +299,7 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap }: Props) {
               </button>
             </header>
             {SLOTS.map((slot) => {
-              const here = items.filter((i) => i.slot === slot)
+              const here = items.filter((i) => slotOf(i.slot) === slot)
               return (
                 <div key={slot} className={`slot ${slot === 'alt' ? 'alt' : ''}`}>
                   <span className="slot-name">{SLOT_LABEL[slot]}</span>
@@ -275,9 +307,12 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap }: Props) {
                     {here.map((i) => {
                       const p = byId.get(i.id)!
                       return (
-                        <button key={i.id} className="plan-item" onClick={() => setOpen({ date, id: i.id })}>
-                          <b>{p.name}</b>
-                          <small>{[p.typeLabel, p.rating?.toFixed(1)].filter(Boolean).join(' · ')}</small>
+                        <button key={i.id} className="plan-item with-thumb" onClick={() => setOpen({ date, id: i.id })}>
+                          <Thumb placeId={p.id} photoName={p.photoNames?.[0] ?? p.photoName} apiKey={apiKey} />
+                          <span>
+                            <b>{p.name}</b>
+                            <small>{[p.typeLabel, p.rating?.toFixed(1)].filter(Boolean).join(' · ')}</small>
+                          </span>
                         </button>
                       )
                     })}
@@ -309,7 +344,8 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap }: Props) {
       {picking && (
         <Sheet title={`${SLOT_LABEL[picking.slot]}, ${dayLabel(picking.date)}`} hint="Pick from your saved restaurants and cafés." onClose={() => setPicking(null)}>
           {pickList.map((p) => {
-            const at = pickDay?.items.find((i) => i.id === p.id)?.slot
+            const raw = pickDay?.items.find((i) => i.id === p.id)?.slot
+            const at = raw && slotOf(raw)
             return (
               <button
                 key={p.id}
@@ -385,7 +421,7 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap }: Props) {
         </Sheet>
       )}
 
-      {sharing && <ShareDays plan={plan} dates={sharing.dates} saved={saved} title={sharing.title} onClose={() => setSharing(null)} />}
+      {sharing && <ShareDays plan={plan} dates={sharing.dates} saved={saved} title={sharing.title} apiKey={apiKey} onClose={() => setSharing(null)} />}
     </div>
   )
 }

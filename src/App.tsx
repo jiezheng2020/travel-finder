@@ -454,7 +454,7 @@ export default function App() {
               </button>
             </div>
             {savedView === 'plan' ? (
-              <PlanView plan={plan} setPlan={setPlan} saved={saved} onShowOnMap={showOnMap} />
+              <PlanView plan={plan} setPlan={setPlan} saved={saved} onShowOnMap={showOnMap} apiKey={apiKey} />
             ) : (
               <>
             <div className="saved-bar">

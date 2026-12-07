@@ -32,6 +32,15 @@ function markShown(id: string) {
   }
 }
 
+/** One small picture of a place: its first photo, counted like any other photo request. */
+export function Thumb({ placeId, photoName, apiKey, className = 'thumb' }: { placeId: string; photoName?: string; apiKey?: string; className?: string }) {
+  const [bad, setBad] = useState(false)
+  const id = `${placeId}#0`
+  if (!photoName || !apiKey || bad || (!shown.has(id) && !canUse('photo'))) return <span className={`${className} none`} />
+  // Same size as the card gallery, so a photo already seen is not fetched again.
+  return <img className={className} src={photoUrl(photoName, apiKey, 600)} alt="" loading="lazy" onLoad={() => markShown(id)} onError={() => setBad(true)} />
+}
+
 export function Photo({
   placeId,
   photoNames,

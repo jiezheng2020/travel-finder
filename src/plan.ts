@@ -3,14 +3,15 @@ import { tabelogEnglish } from './links'
 import type { Place } from './types'
 
 /** Meals of the day, plus `alt` for the day's list of alternatives. */
-export type Slot = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'alt'
-export const MEALS: Slot[] = ['breakfast', 'lunch', 'dinner', 'snack']
+export type Slot = 'breakfast' | 'lunch' | 'dinner' | 'alt'
+export const MEALS: Slot[] = ['breakfast', 'lunch', 'dinner']
+/** Plans made while there was a Snack slot keep those places as alternatives. */
+export const slotOf = (s: string): Slot => ((SLOTS as string[]).includes(s) ? (s as Slot) : 'alt')
 export const SLOTS: Slot[] = [...MEALS, 'alt']
 export const SLOT_LABEL: Record<Slot, string> = {
   breakfast: 'Breakfast',
   lunch: 'Lunch',
   dinner: 'Dinner',
-  snack: 'Snack',
   alt: 'Alternatives',
 }
 
@@ -72,7 +73,7 @@ export function removeFromDay(plan: Plan, date: string, id: string): Plan {
 /** Days (within the trip) a place is on. */
 export function daysOf(plan: Plan, id: string): { date: string; slot: Slot }[] {
   return tripDays(plan).flatMap((date) =>
-    (plan.days[date]?.items ?? []).filter((i) => i.id === id).map((i) => ({ date, slot: i.slot })),
+    (plan.days[date]?.items ?? []).filter((i) => i.id === id).map((i) => ({ date, slot: slotOf(i.slot) })),
   )
 }
 
@@ -91,13 +92,23 @@ export interface SharedItem {
   /** Tabelog page, when one was linked */ t?: string
   /** Japanese name, for a Tabelog search */ j?: string
   /** note */ o?: string
+  /** picture: a Google photo address that needs no key (shortened) */ p?: string
 }
 export interface SharedPlan {
   v: 1
   d: { date: string; city?: string; items: SharedItem[] }[]
 }
 
-export function toShared(plan: Plan, dates: string[], saved: Place[], jaNames: Record<string, string>): SharedPlan {
+const PHOTO_HOST = 'https://lh3.googleusercontent.com/'
+export const sharedPhoto = (p: string) => (p.startsWith('http') ? p : PHOTO_HOST + p)
+
+export function toShared(
+  plan: Plan,
+  dates: string[],
+  saved: Place[],
+  jaNames: Record<string, string>,
+  photos: Record<string, string> = {},
+): SharedPlan {
   const byId = new Map(saved.map((p) => [p.id, p]))
   return {
     v: 1,
@@ -106,11 +117,13 @@ export function toShared(plan: Plan, dates: string[], saved: Place[], jaNames: R
       const items = (day?.items ?? []).flatMap((it) => {
           const p = byId.get(it.id)
           if (!p) return []
-          const item: SharedItem = { s: it.slot, n: p.name, i: p.id }
+          const item: SharedItem = { s: slotOf(it.slot), n: p.name, i: p.id }
           if (p.address) item.a = p.address
           if (p.tabelogUrl) item.t = tabelogEnglish(p.tabelogUrl)
           else if (jaNames[p.id]) item.j = jaNames[p.id]
           if (p.note) item.o = p.note
+          const photo = photos[p.id]
+          if (photo) item.p = photo.startsWith(PHOTO_HOST) ? photo.slice(PHOTO_HOST.length) : photo
           return [item]
         })
       // Days with nothing on them are left out of the link.

@@ -502,3 +502,12 @@ select.input {
 .shared-item a.btn.tabelog { color: #fffdf8; }
 .shared main { padding: 4px 20px 32px; }
 .shared-slot { align-items: stretch; }
+
+/* Plan pictures */
+.plan-item.with-thumb { flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; }
+.plan-item.with-thumb > span:not(.thumb) { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.thumb { flex: none; width: 52px; height: 52px; border-radius: 3px; object-fit: cover; background: var(--line); display: block; }
+.thumb.none { display: none; }
+.plan-item.with-thumb:has(.thumb.none) { padding-left: 10px; }
+.shared-photo { width: calc(100% + 24px); margin: -10px -12px 6px; height: 170px; object-fit: cover; border-radius: 3px 3px 0 0; display: block; background: var(--line); }
+.slot-grid .btn.wide { grid-column: auto; }

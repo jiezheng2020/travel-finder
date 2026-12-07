@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { SHARE_HASH, SLOTS, SLOT_LABEL, dayLabel, decodeShared, type SharedItem, type SharedPlan as Data } from '../plan'
+import { SHARE_HASH, SLOTS, SLOT_LABEL, dayLabel, decodeShared, sharedPhoto, type SharedItem, type SharedPlan as Data } from '../plan'
 import { Loader, Logo } from './Logo'
 
 const mapsUrl = (i: SharedItem) =>
@@ -54,6 +54,16 @@ export function SharedPlan() {
                   <span className="slot-name">{SLOT_LABEL[slot]}</span>
                   {here.map((i) => (
                     <div key={i.i} className="shared-item">
+                      {i.p && (
+                        <img
+                          className="shared-photo"
+                          src={sharedPhoto(i.p)}
+                          alt=""
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => (e.currentTarget.style.display = 'none')}
+                        />
+                      )}
                       <b>{i.n}</b>
                       {i.a && <small>{i.a}</small>}
                       {i.o && <div className="note">{i.o}</div>}

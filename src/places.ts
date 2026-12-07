@@ -349,3 +349,17 @@ export async function findPlaceByName(
 export function photoUrl(photoName: string, apiKey: string, width = 400): string {
   return `${BASE}/${photoName}/media?maxWidthPx=${width}&key=${encodeURIComponent(apiKey)}`
 }
+
+/**
+ * A photo address that works without an API key, for putting in a shared link.
+ * Google hands these out for a limited time, so a shared picture can stop loading later.
+ */
+export async function photoPublicUrl(photoName: string, apiKey: string, width = 400): Promise<string | undefined> {
+  try {
+    const res = await fetch(`${photoUrl(photoName, apiKey, width)}&skipHttpRedirect=true`, { signal: AbortSignal.timeout(5000) })
+    if (!res.ok) return undefined
+    return ((await res.json()) as { photoUri?: string }).photoUri
+  } catch {
+    return undefined
+  }
+}
