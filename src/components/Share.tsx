@@ -27,7 +27,7 @@ const clean = (n: string) => n.replace(/[【（(\[][^】）)\]]*[】）)\]]/g, '
  * The place's name as written in Japanese, which is what Tabelog's search
  * matches. Shares the cache used by tabelog.html; one small lookup otherwise.
  */
-async function japaneseName(p: Place): Promise<string> {
+export async function japaneseName(p: Place): Promise<string> {
   const cache = readJson<Record<string, string>>('jaNames', {})
   if (cache[p.id]) return cache[p.id]
   const key = readJson<string>('apiKey', '')

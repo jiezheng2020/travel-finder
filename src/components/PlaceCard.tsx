@@ -6,6 +6,7 @@ import { Reviews } from './Reviews'
 import { Share } from './Share'
 import { Icon } from './Icon'
 import { Photo } from './Photo'
+import { PlanButton } from './Plan'
 
 interface Props {
   place: Place
@@ -34,6 +35,7 @@ export function PlaceCard({
   const fav = (
     <div className="card-tools">
       <Share place={p} className="fav share" iconOnly />
+      <PlanButton place={p} />
       <button
       className={`fav ${saved ? 'on' : ''}`}
       onClick={() => onToggleSave(p)}

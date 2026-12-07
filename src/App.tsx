@@ -6,6 +6,7 @@ import { EditSaved } from './components/EditSaved'
 import { MapView } from './components/MapView'
 import { Icon } from './components/Icon'
 import { Loader } from './components/Logo'
+import { AddToDay, PlanView } from './components/Plan'
 import { PlaceCard } from './components/PlaceCard'
 import { SearchPanel, type SearchRequest } from './components/SearchPanel'
 import { Settings } from './components/Settings'
@@ -13,6 +14,7 @@ import { KeySetup, Splash, Welcome } from './components/Welcome'
 import { distanceMeters, getCurrentPosition } from './geo'
 import { tabelogBrowseUrl } from './links'
 import { searchBounds, searchMore, searchPlaces, type Bounds, type MoreCursor } from './places'
+import { EMPTY_PLAN, PlanContext, tripDays, type Plan } from './plan'
 import { useStored } from './storage'
 import { useCloudSync } from './sync'
 import { CATEGORIES, type Category, type LatLng, type Place } from './types'
@@ -75,6 +77,9 @@ export default function App() {
   const [mapFilter, setMapFilter] = useState<'all' | Category | 'saved'>('all')
   const [savedFilter, setSavedFilter] = useState<'all' | Category>('all')
   const [savedCity, setSavedCity] = useState('all')
+  const [savedView, setSavedView] = useStored<'places' | 'plan'>('savedView', 'places')
+  const [plan, setPlan] = useStored<Plan>('plan', EMPTY_PLAN)
+  const [planning, setPlanning] = useState<Place | null>(null)
 
   // Map progress: ids only, which is all Google's terms let us keep.
   const [seen, setSeen] = useStored<string[]>('seen', [])
@@ -99,6 +104,8 @@ export default function App() {
     skipped,
     setSeen,
     setSkipped,
+    plan,
+    setPlan,
   })
 
   const [guest, setGuest] = useStored('guest', false)
@@ -110,6 +117,17 @@ export default function App() {
   }, [signedIn, setGuest])
 
   const savedIds = useMemo(() => new Set(saved.map((p) => p.id)), [saved])
+  // A place put on a day is also saved, since the plan is made of saved places.
+  const planCtx = useMemo(
+    () => ({
+      plan,
+      openAdd: (p: Place) => {
+        setSaved((s) => (s.some((x) => x.id === p.id) ? s : [{ ...p, reviews: undefined }, ...s]))
+        setPlanning(p)
+      },
+    }),
+    [plan, setSaved],
+  )
 
   const locate = async () => {
     const pos = await getCurrentPosition()
@@ -323,13 +341,16 @@ export default function App() {
   }
 
   return (
+    <PlanContext.Provider value={planCtx}>
     <div className="app">
       <header className="top">
         <div>
           <div className="kicker">
             {tab === 'map'
               ? 'Explore'
-              : tab === 'saved'
+              : tab === 'saved' && savedView === 'plan' && tripDays(plan).length > 0
+                ? `${tripDays(plan).length} days`
+                : tab === 'saved'
                 ? `${saved.length} ${saved.length === 1 ? 'place' : 'places'}`
                 : lastReq[tab].mode === 'area' && lastReq[tab].areaName
                   ? lastReq[tab].areaName
@@ -424,6 +445,18 @@ export default function App() {
 
         {tab === 'saved' && (
           <>
+            <div className="segmented saved-view" role="tablist">
+              <button className={savedView === 'places' ? 'on' : ''} onClick={() => setSavedView('places')}>
+                Places
+              </button>
+              <button className={savedView === 'plan' ? 'on' : ''} onClick={() => setSavedView('plan')}>
+                Plan
+              </button>
+            </div>
+            {savedView === 'plan' ? (
+              <PlanView plan={plan} setPlan={setPlan} saved={saved} onShowOnMap={showOnMap} />
+            ) : (
+              <>
             <div className="saved-bar">
               <div className="chips">
                 {(['all', ...CATEGORIES] as const).map((f) => (
@@ -476,6 +509,8 @@ export default function App() {
                 />
               ))}
             </div>
+              </>
+            )}
           </>
         )}
 
@@ -556,6 +591,8 @@ export default function App() {
         />
       )}
       {editing && <EditSaved place={editing} onSave={upsertSaved} onClose={() => setEditing(null)} />}
+      {planning && <AddToDay place={planning} plan={plan} setPlan={setPlan} onClose={() => setPlanning(null)} />}
     </div>
+    </PlanContext.Provider>
   )
 }

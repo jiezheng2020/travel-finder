@@ -9,11 +9,15 @@ import './index.css'
 import App from './App.tsx'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { Intro, Preview } from './components/Logo'
+import { SharedPlan } from './components/SharedPlan'
+import { SHARE_HASH } from './plan'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {location.hash === '#preview' ? (
       <Preview />
+    ) : location.hash.startsWith(SHARE_HASH) ? (
+      <SharedPlan />
     ) : (
       <>
         <Intro />

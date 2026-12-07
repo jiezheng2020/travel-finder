@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { cloudEnabled, firebaseConfig, useEmulator } from './firebaseConfig'
+import { EMPTY_PLAN, type Plan } from './plan'
 import type { Place } from './types'
 import { confirmSent, setAccountUsage, setUsageFlusher, takePending, type Counts } from './usage'
 
@@ -12,8 +13,11 @@ interface CloudDoc {
   seen: string[]
   /** Ids of places hidden with Skip */
   skipped: string[]
+  /** Trip dates and what is planned for each day */
+  plan: Plan
 }
 
+const hasPlan = (p: Plan | undefined): p is Plan => !!p && (!!p.start || Object.keys(p.days ?? {}).length > 0)
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])]
 
 export interface CloudUser {
@@ -79,6 +83,7 @@ interface Local extends CloudDoc {
   setShowPhotos: (b: boolean) => void
   setSeen: (ids: string[]) => void
   setSkipped: (ids: string[]) => void
+  setPlan: (p: Plan) => void
 }
 
 /**
@@ -153,6 +158,7 @@ export function useCloudSync(local: Local) {
               showPhotos: remote?.showPhotos ?? l.showPhotos,
               seen: union(remote?.seen ?? [], l.seen),
               skipped: union(remote?.skipped ?? [], l.skipped),
+              plan: hasPlan(remote?.plan) ? remote.plan : l.plan,
             }
             ready.current = true
             setLoaded(true)
@@ -163,6 +169,7 @@ export function useCloudSync(local: Local) {
               showPhotos: remote?.showPhotos ?? false,
               seen: remote?.seen ?? [],
               skipped: remote?.skipped ?? [],
+              plan: remote?.plan ?? EMPTY_PLAN,
             }
           }
           next = clean(next)
@@ -173,6 +180,7 @@ export function useCloudSync(local: Local) {
                 showPhotos: remote.showPhotos ?? false,
                 seen: remote.seen ?? [],
                 skipped: remote.skipped ?? [],
+                plan: remote.plan ?? EMPTY_PLAN,
               })
             : null
           lastCloud.current = remoteDoc
@@ -181,6 +189,7 @@ export function useCloudSync(local: Local) {
           if (next.showPhotos !== l.showPhotos) l.setShowPhotos(next.showPhotos)
           if (!same(next.seen, l.seen)) l.setSeen(next.seen)
           if (!same(next.skipped, l.skipped)) l.setSkipped(next.skipped)
+          if (!same(next.plan, clean(l.plan))) l.setPlan(next.plan)
           if (same(next, remoteDoc)) setStatus('synced')
           else dirty.current = true // the device -> cloud effect below uploads the merge
           setTick((n) => n + 1)
@@ -229,10 +238,10 @@ export function useCloudSync(local: Local) {
   }, [user])
 
   // Device -> cloud.
-  const { saved, apiKey, showPhotos, seen, skipped } = local
+  const { saved, apiKey, showPhotos, seen, skipped, plan } = local
   useEffect(() => {
     if (!user || !ready.current) return
-    const mine = clean({ saved, apiKey, showPhotos, seen, skipped })
+    const mine = clean({ saved, apiKey, showPhotos, seen, skipped, plan })
     if (same(mine, lastCloud.current)) {
       dirty.current = false
       return
@@ -243,11 +252,11 @@ export function useCloudSync(local: Local) {
       try {
         const { store, db } = await fb()
         lastCloud.current = mine
-        // merge: the document also holds this month's usage counters.
+        // Only these fields are replaced: the document also holds this month's usage counters.
         await store.setDoc(
           store.doc(db, 'users', user.uid),
           { ...mine, updatedAt: store.serverTimestamp() },
-          { merge: true },
+          { mergeFields: [...Object.keys(mine), 'updatedAt'] },
         )
         dirty.current = false
         setStatus('synced')
@@ -259,7 +268,7 @@ export function useCloudSync(local: Local) {
     }, 600)
     return () => clearTimeout(t)
     // `tick` makes the upload run once the first snapshot has been merged.
-  }, [user, saved, apiKey, showPhotos, seen, skipped, tick])
+  }, [user, saved, apiKey, showPhotos, seen, skipped, plan, tick])
 
   const run = useCallback(async (f: (x: Awaited<ReturnType<typeof fb>>) => Promise<unknown>) => {
     setError('')
