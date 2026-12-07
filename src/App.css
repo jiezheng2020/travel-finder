@@ -540,3 +540,12 @@ select.input {
 .sp-links a.btn.tabelog { color: #fffdf8; }
 .sheet .sp-links a.btn { padding: 12px; font-size: 15px; }
 .sp-tip { margin: 14px 0 4px; }
+
+/* Shared plan: whole tile opens details; a lone tile takes the full row */
+.sp-tile { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.sp-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.sp-tile:last-child:nth-child(odd) .sp-pics { aspect-ratio: 2 / 1; }
+.sp-tile:last-child:nth-child(odd) .sp-pics.none { aspect-ratio: 4 / 0.6; }
+.sp-meta { color: var(--muted); font-size: 12px; margin-top: -3px; }
+.sp-detail-meta { margin: 0; color: var(--muted); font-size: 14px; display: flex; gap: 10px; align-items: baseline; }
+.sp-detail-meta b { color: var(--accent); font-family: var(--serif); font-size: 18px; }

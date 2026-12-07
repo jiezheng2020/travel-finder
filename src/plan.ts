@@ -93,6 +93,8 @@ export interface SharedItem {
   /** Japanese name, for a Tabelog search */ j?: string
   /** note */ o?: string
   /** Tabelog region, for the search */ r?: string
+  /** Google rating */ g?: number
+  /** kind of place, e.g. "Ramen restaurant" */ y?: string
   /** pictures: Google photo addresses that need no key (shortened). One string in older links. */ p?: string | string[]
 }
 export interface SharedPlan {
@@ -128,6 +130,8 @@ export function toShared(
             if (pref) item.r = pref
           }
           if (p.note) item.o = p.note
+          if (p.rating !== undefined) item.g = p.rating
+          if (p.typeLabel) item.y = p.typeLabel
           const pics = photos[p.id]
           if (pics?.length) item.p = pics.map((u) => (u.startsWith(PHOTO_HOST) ? u.slice(PHOTO_HOST.length) : u))
           return [item]

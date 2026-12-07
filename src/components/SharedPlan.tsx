@@ -42,7 +42,7 @@ function Links({ item }: { item: SharedItem }) {
   return (
     <div className="sp-links">
       <a className="btn small" href={mapsUrl(item)} target="_blank" rel="noreferrer">
-        Maps
+        Google Maps
       </a>
       <a className="btn small tabelog" href={tabelogUrl(item)} target="_blank" rel="noreferrer">
         Tabelog
@@ -93,15 +93,21 @@ export function SharedPlan() {
                 {items.map((i) => {
                   const slot = slotOf(i.s)
                   return (
-                    <article key={i.i + slot} className="sp-tile">
+                    // The whole tile opens the details; swiping the picture still flips through photos.
+                    <article
+                      key={i.i + slot}
+                      className="sp-tile"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setOpen(i)}
+                      onKeyDown={(e) => e.key === 'Enter' && setOpen(i)}
+                    >
                       <div className="sp-media">
                         <Pics urls={sharedPhotos(i.p)} />
                         <span className={`sp-slot ${slot === 'alt' ? 'alt' : ''}`}>{slot === 'alt' ? 'Alternative' : SLOT_LABEL[slot]}</span>
                       </div>
-                      <button className="sp-name" onClick={() => setOpen(i)}>
-                        {i.n}
-                      </button>
-                      <Links item={i} />
+                      <div className="sp-name">{i.n}</div>
+                      {(i.y || i.g !== undefined) && <small className="sp-meta">{[i.y, i.g?.toFixed(1)].filter(Boolean).join(' · ')}</small>}
                     </article>
                   )
                 })}
@@ -109,7 +115,7 @@ export function SharedPlan() {
             </section>
           )
         })}
-        {data && <p className="hint sp-tip">Swipe a picture for more. Tap a name for the address.</p>}
+        {data && <p className="hint sp-tip">Tap a place for the address, Google Maps and Tabelog.</p>}
         <button className="link" onClick={openApp}>
           Open Japan Finder
         </button>
@@ -120,6 +126,12 @@ export function SharedPlan() {
             <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={open.n}>
               {sharedPhotos(open.p).length > 0 && <Pics urls={sharedPhotos(open.p)} tall />}
               <h2>{open.n}</h2>
+              {(open.y || open.g !== undefined) && (
+                <p className="sp-detail-meta">
+                  {open.y}
+                  {open.g !== undefined && <b>{open.g.toFixed(1)}</b>}
+                </p>
+              )}
               {open.a && <p className="hint">{open.a}</p>}
               {open.o && <div className="note">{open.o}</div>}
               <Links item={open} />
