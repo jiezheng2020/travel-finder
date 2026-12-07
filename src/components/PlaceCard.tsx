@@ -32,14 +32,17 @@ export function PlaceCard({
   const dist = origin ? distanceMeters(origin, p.location) : undefined
   const photos = p.photoNames ?? (p.photoName ? [p.photoName] : [])
   const fav = (
-    <button
+    <div className="card-tools">
+      <Share place={p} className="fav share" iconOnly />
+      <button
       className={`fav ${saved ? 'on' : ''}`}
       onClick={() => onToggleSave(p)}
       aria-label={saved ? 'Remove from saved' : 'Save'}
       aria-pressed={saved}
     >
-      <Icon name="heart" size={18} filled={saved} />
-    </button>
+        <Icon name="heart" size={18} filled={saved} />
+      </button>
+    </div>
   )
   const hasPhotos = !!apiKey && photos.length > 0
   const meta = [
@@ -107,7 +110,6 @@ export function PlaceCard({
               Edit
             </button>
           )}
-          <Share place={p} className="btn icon" iconOnly />
         </div>
       </div>
     </article>

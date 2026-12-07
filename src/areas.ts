@@ -69,3 +69,17 @@ export const FOOD_JA: Record<string, string> = {
   tempura: '天ぷら',
   curry: 'カレー',
 }
+
+/** City a place belongs to: that of the nearest quick-pick area, if it is within about 40 km. */
+export function cityOf(loc: LatLng): string {
+  let best: Area | undefined
+  let bestD = Infinity
+  for (const a of AREAS) {
+    const d = Math.hypot(a.center.lat - loc.lat, (a.center.lng - loc.lng) * Math.cos((loc.lat * Math.PI) / 180))
+    if (d < bestD) {
+      bestD = d
+      best = a
+    }
+  }
+  return best && bestD < 0.36 ? best.city : 'Other'
+}

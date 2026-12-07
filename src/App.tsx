@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
-import { AREAS } from './areas'
+import { AREAS, CITIES, cityOf } from './areas'
 import { AddTabelog } from './components/AddTabelog'
 import { EditSaved } from './components/EditSaved'
 import { MapView } from './components/MapView'
@@ -74,6 +74,7 @@ export default function App() {
   const [mapFocus, setMapFocus] = useState<Place>()
   const [mapFilter, setMapFilter] = useState<'all' | Category | 'saved'>('all')
   const [savedFilter, setSavedFilter] = useState<'all' | Category>('all')
+  const [savedCity, setSavedCity] = useState('all')
 
   // Map progress: ids only, which is all Google's terms let us keep.
   const [seen, setSeen] = useStored<string[]>('seen', [])
@@ -292,7 +293,12 @@ export default function App() {
   // Places skipped on the map stay out of the lists too, on every new search.
   const listed = current ? current.places.filter((p) => !skippedIds.has(p.id)) : []
   const hiddenCount = current ? current.places.length - listed.length : 0
-  const savedShown = saved.filter((p) => savedFilter === 'all' || p.category === savedFilter)
+  // Cities that have saved places, in trip order; the city filter only shows when there is a choice.
+  const savedCities = [...CITIES, 'Other'].filter((c) => saved.some((p) => cityOf(p.location) === c))
+  const cityFilter = savedCities.includes(savedCity) ? savedCity : 'all'
+  const savedShown = saved.filter(
+    (p) => (savedFilter === 'all' || p.category === savedFilter) && (cityFilter === 'all' || cityOf(p.location) === cityFilter),
+  )
 
   // Sign-in comes first, then the API key, then the app.
   if (cloud.status === 'loading') return <Splash text="Loading…" />
@@ -434,12 +440,22 @@ export default function App() {
                 + Tabelog link
               </button>
             </div>
+            {savedCities.length > 1 && (
+              <div className="chips city-chips">
+                {['all', ...savedCities].map((c) => (
+                  <button key={c} className={`chip ${cityFilter === c ? 'on' : ''}`} onClick={() => setSavedCity(c)}>
+                    {c === 'all' ? 'All cities' : c}
+                  </button>
+                ))}
+              </div>
+            )}
             {me === undefined && saved.length > 0 && (
               <button className="link" onClick={() => locate().catch((e) => setError(e.message))}>
                 Show walking distance from me
               </button>
             )}
-            {savedShown.length === 0 && (
+            {savedShown.length === 0 && saved.length > 0 && <p className="empty">Nothing saved matches these filters.</p>}
+            {saved.length === 0 && (
               <p className="empty">Tap the heart on a place to save it, or add a restaurant from a Tabelog link.</p>
             )}
             <div className="list">
