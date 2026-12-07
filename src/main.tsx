@@ -12,6 +12,16 @@ import { Intro, Preview } from './components/Logo'
 import { SharedPlan } from './components/SharedPlan'
 import { SHARE_HASH } from './plan'
 
+// Some apps rewrite the "=" in a link; put it back so a shared plan still opens.
+if (/^#plan%3D/i.test(location.hash)) history.replaceState(null, '', location.pathname + '#plan=' + location.hash.slice(9))
+// The page reads its address once, at start. If the app is already open when a
+// shared plan link arrives (or the link is pasted into the same tab), start over.
+window.addEventListener('hashchange', (e) => {
+  const was = new URL(e.oldURL).hash.startsWith(SHARE_HASH)
+  const is = location.hash.startsWith(SHARE_HASH)
+  if (was || is) location.reload()
+})
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {location.hash === '#preview' ? (
