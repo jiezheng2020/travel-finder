@@ -3,6 +3,7 @@ import { distanceMeters, formatDistance, walkMinutes } from '../geo'
 import { tabelogUrl } from '../links'
 import { Directions } from './Directions'
 import { Reviews } from './Reviews'
+import { Share } from './Share'
 import { Icon } from './Icon'
 import { Photo } from './Photo'
 
@@ -106,6 +107,7 @@ export function PlaceCard({
               Edit
             </button>
           )}
+          <Share place={p} className="btn icon" iconOnly />
         </div>
       </div>
     </article>

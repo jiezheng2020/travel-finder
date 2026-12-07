@@ -436,3 +436,12 @@ select.input {
 .pin.cafe.saved.selected span { background: #b8301c; }
 .map-filters { gap: 5px; left: 8px; right: 8px; }
 .map-filters .chip { padding: 6px 10px; }
+
+/* Share */
+.strip-foot .fav.skip { margin-left: 0; }
+.strip-foot .fav.share { margin-left: auto; }
+.btn.icon { padding: 8px 10px; }
+.actions .btn { padding-left: 11px; padding-right: 11px; }
+.actions { gap: 6px; }
+.actions .btn { padding-left: 9px; padding-right: 9px; }
+.actions .btn.icon { margin-left: auto; }

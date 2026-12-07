@@ -16,6 +16,7 @@ import { distanceMeters, formatDistance } from '../geo'
 import { tabelogUrl } from '../links'
 import { Directions } from './Directions'
 import { Reviews } from './Reviews'
+import { Share } from './Share'
 import { Loader } from './Logo'
 
 const TOKYO: LatLng = { lat: 35.6812, lng: 139.7671 }
@@ -471,6 +472,7 @@ function Strip({
                   {i + 1} of {cards.length}
                   {seenIds.has(p.id) && !on && ' · viewed'}
                 </span>
+                <Share place={p} className="fav share" iconOnly />
                 <button
                   className="fav skip"
                   onClick={() => onSkip(p)}
