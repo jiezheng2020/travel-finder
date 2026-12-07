@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { tabelogEnglish } from '../links'
+import { tabelogEnglish, tabelogPref, tabelogSearchUrl } from '../links'
 import type { Place } from '../types'
 import { bumpUsage, canUse } from '../usage'
 import { Icon } from './Icon'
@@ -19,9 +19,6 @@ function readJson<T>(key: string, fallback: T): T {
     return fallback
   }
 }
-
-/** Tabelog names don't carry bracketed marketing text. */
-const clean = (n: string) => n.replace(/[【（(\[][^】）)\]]*[】）)\]]/g, ' ').replace(/\s+/g, ' ').trim()
 
 /**
  * The place's name as written in Japanese, which is what Tabelog's search
@@ -57,8 +54,7 @@ export async function japaneseName(p: Place): Promise<string> {
  */
 async function tabelogLink(p: Place): Promise<string> {
   if (p.tabelogUrl) return tabelogEnglish(p.tabelogUrl)
-  const name = clean(await japaneseName(p))
-  return `https://tabelog.com/en/rstLst/?${new URLSearchParams({ vs: '1', sk: name, sw: name }).toString()}`
+  return tabelogSearchUrl(await japaneseName(p), tabelogPref(p.address))
 }
 
 /**

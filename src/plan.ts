@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import { tabelogEnglish } from './links'
+import { tabelogEnglish, tabelogPref } from './links'
 import type { Place } from './types'
 
 /** Meals of the day, plus `alt` for the day's list of alternatives. */
@@ -92,6 +92,7 @@ export interface SharedItem {
   /** Tabelog page, when one was linked */ t?: string
   /** Japanese name, for a Tabelog search */ j?: string
   /** note */ o?: string
+  /** Tabelog region, for the search */ r?: string
   /** picture: a Google photo address that needs no key (shortened) */ p?: string
 }
 export interface SharedPlan {
@@ -120,7 +121,11 @@ export function toShared(
           const item: SharedItem = { s: slotOf(it.slot), n: p.name, i: p.id }
           if (p.address) item.a = p.address
           if (p.tabelogUrl) item.t = tabelogEnglish(p.tabelogUrl)
-          else if (jaNames[p.id]) item.j = jaNames[p.id]
+          else {
+            if (jaNames[p.id]) item.j = jaNames[p.id]
+            const pref = tabelogPref(p.address)
+            if (pref) item.r = pref
+          }
           if (p.note) item.o = p.note
           const photo = photos[p.id]
           if (photo) item.p = photo.startsWith(PHOTO_HOST) ? photo.slice(PHOTO_HOST.length) : photo

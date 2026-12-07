@@ -27,8 +27,11 @@
         var google = 'https://www.google.com/search?q=' + encodeURIComponent(name + ' site:tabelog.com')
         var fallback = document.getElementById('fallback')
         fallback.href = google
+        // Region from the place's address. Without it Tabelog can read the first
+        // word of a name as a place somewhere else in Japan.
+        var pref = /^[a-z]+$/.test(q.get('pref') || '') ? q.get('pref') + '/' : ''
         function tabelog(keyword) {
-          return 'https://tabelog.com/en/rstLst/?vs=1&sk=' + encodeURIComponent(keyword) + '&sw=' + encodeURIComponent(keyword)
+          return 'https://tabelog.com/en/' + pref + 'rstLst/?vs=1&sk=' + encodeURIComponent(keyword) + '&sw=' + encodeURIComponent(keyword)
         }
         function clean(n) {
           // Drop bracketed marketing text, which Tabelog names don't carry.

@@ -1,15 +1,12 @@
 import { useEffect, useState } from 'react'
 import { SHARE_HASH, SLOTS, SLOT_LABEL, dayLabel, decodeShared, sharedPhoto, type SharedItem, type SharedPlan as Data } from '../plan'
+import { tabelogSearchUrl } from '../links'
 import { Loader, Logo } from './Logo'
 
 const mapsUrl = (i: SharedItem) =>
   `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: i.n, query_place_id: i.i }).toString()}`
 
-const tabelogUrl = (i: SharedItem) => {
-  if (i.t) return i.t
-  const name = (i.j ?? i.n).replace(/[【（(\[][^】）)\]]*[】）)\]]/g, ' ').replace(/\s+/g, ' ').trim()
-  return `https://tabelog.com/en/rstLst/?${new URLSearchParams({ vs: '1', sk: name, sw: name }).toString()}`
-}
+const tabelogUrl = (i: SharedItem) => i.t ?? tabelogSearchUrl(i.j ?? i.n, i.r)
 
 /**
  * What someone sees when they open a shared plan link. Everything shown comes

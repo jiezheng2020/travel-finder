@@ -22,6 +22,36 @@ export function tabelogEnglish(url: string): string {
   }
 }
 
+/**
+ * Tabelog's region for a place, read from its address. A search with no region
+ * lets Tabelog read the first word of a name as a place (青山 in "青山 おとと"
+ * became Aoyama Station in Aichi), so searches are pinned to the region.
+ */
+const PREFS: [RegExp, string][] = [
+  [/\bTokyo\b|東京都/i, 'tokyo'],
+  [/\bOsaka\b|大阪府/i, 'osaka'],
+  [/\bHokkaido\b|\bSapporo\b|北海道/i, 'hokkaido'],
+  [/\bKyoto\b|京都府/i, 'kyoto'],
+  [/\bKanagawa\b|\bYokohama\b|神奈川県/i, 'kanagawa'],
+  [/\bChiba\b|千葉県/i, 'chiba'],
+  [/\bSaitama\b|埼玉県/i, 'saitama'],
+  [/\bHyogo\b|\bKobe\b|兵庫県/i, 'hyogo'],
+  [/\bNara\b|奈良県/i, 'nara'],
+]
+export function tabelogPref(address: string | undefined): string | undefined {
+  return address ? PREFS.find(([re]) => re.test(address))?.[1] : undefined
+}
+
+/** Tabelog names don't carry bracketed marketing text. */
+export const cleanName = (n: string) => n.replace(/[【（(\[][^】）)\]]*[】）)\]]/g, ' ').replace(/\s+/g, ' ').trim()
+
+/** Tabelog's search for a restaurant name, inside its region when that is known. */
+export function tabelogSearchUrl(name: string, pref?: string): string {
+  const kw = cleanName(name)
+  const q = new URLSearchParams({ vs: '1', sk: kw, sw: kw })
+  return `https://tabelog.com/en/${pref ? pref + '/' : ''}rstLst/?${q.toString()}`
+}
+
 function tabelogQuery(params: Record<string, string>): string {
   // `sk` is Tabelog's keyword box and `sa` its area box; `sw` mirrors the keyword.
   const q = new URLSearchParams({ vs: '1', ...params })
@@ -36,6 +66,8 @@ function tabelogQuery(params: Record<string, string>): string {
  */
 export function tabelogLookupUrl(p: Place): string {
   const q = new URLSearchParams({ id: p.id, name: p.name })
+  const pref = tabelogPref(p.address)
+  if (pref) q.set('pref', pref)
   return `./tabelog.html?${q.toString()}`
 }
 
