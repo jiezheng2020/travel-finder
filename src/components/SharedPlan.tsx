@@ -9,6 +9,31 @@ const mapsUrl = (i: SharedItem) =>
 
 const tabelogUrl = (i: SharedItem) => i.t ?? tabelogSearchUrl(i.j ?? i.n, i.r)
 
+const KIND = { food: 'Food', cafe: 'Café', shopping: 'Clothes' } as const
+
+/**
+ * One Google Maps link that shows a group of places together, as stops on a
+ * walking route. Google takes at most 9 stops between the two ends.
+ */
+function allInMaps(items: SharedItem[]): string | undefined {
+  if (items.length < 2 || items.length > 11) return undefined
+  const mid = items.slice(1, -1)
+  const last = items[items.length - 1]
+  const q = new URLSearchParams({
+    api: '1',
+    origin: items[0].n,
+    origin_place_id: items[0].i,
+    destination: last.n,
+    destination_place_id: last.i,
+    travelmode: 'walking',
+  })
+  if (mid.length) {
+    q.set('waypoints', mid.map((i) => i.n).join('|'))
+    q.set('waypoint_place_ids', mid.map((i) => i.i).join('|'))
+  }
+  return `https://www.google.com/maps/dir/?${q.toString()}`
+}
+
 /** Swipeable pictures. Ones that no longer load (Google's addresses expire) drop out. */
 function Pics({ urls, tall }: { urls: string[]; tall?: boolean }) {
   const [bad, setBad] = useState<Set<string>>(new Set())
@@ -44,9 +69,11 @@ function Links({ item }: { item: SharedItem }) {
       <a className="btn small" href={mapsUrl(item)} target="_blank" rel="noreferrer">
         Google Maps
       </a>
-      <a className="btn small tabelog" href={tabelogUrl(item)} target="_blank" rel="noreferrer">
-        Tabelog
-      </a>
+      {item.k !== 'shopping' && (
+        <a className="btn small tabelog" href={tabelogUrl(item)} target="_blank" rel="noreferrer">
+          Tabelog
+        </a>
+      )}
     </div>
   )
 }
@@ -72,8 +99,8 @@ export function SharedPlan() {
     <div className="app shared">
       <header className="top">
         <div>
-          <div className="kicker">Shared plan</div>
-          <h1>Where to eat</h1>
+          <div className="kicker">{data?.t ? 'Shared list' : 'Shared plan'}</div>
+          <h1 className={data?.t ? 'sp-title' : ''}>{data?.t ?? 'Where to eat'}</h1>
         </div>
         <Logo size={44} />
       </header>
@@ -82,20 +109,29 @@ export function SharedPlan() {
         {!data && !bad && <Loader text="Opening plan…" />}
         {data?.d.map((day) => {
           // Meals first, in order, then the alternatives.
-          const items = SLOTS.flatMap((s) => day.items.filter((i) => slotOf(i.s) === s))
+          const isList = !day.date
+          const items = isList ? day.items : SLOTS.flatMap((s) => day.items.filter((i) => slotOf(i.s ?? 'alt') === s))
+          // A list of one kind of place needs no label on every tile.
+          const mixed = new Set(data.d.flatMap((g) => g.items.map((i) => i.k))).size > 1
+          const all = isList ? allInMaps(items) : undefined
           return (
-            <section key={day.date} className="day">
+            <section key={day.date ?? day.label} className="day">
               <header>
-                <h3>{dayLabel(day.date, true)}</h3>
-                {day.city && <span className="hint">{day.city}</span>}
+                <h3>{day.date ? dayLabel(day.date, true) : day.label === 'Other' ? 'Elsewhere' : day.label}</h3>
+                <span className="hint">{isList ? `${items.length} ${items.length === 1 ? 'place' : 'places'}` : day.city}</span>
               </header>
+              {all && (
+                <a className="btn small sp-all" href={all} target="_blank" rel="noreferrer">
+                  Open all in Google Maps
+                </a>
+              )}
               <div className="sp-grid">
                 {items.map((i) => {
-                  const slot = slotOf(i.s)
+                  const slot = slotOf(i.s ?? 'alt')
                   return (
                     // The whole tile opens the details; swiping the picture still flips through photos.
                     <article
-                      key={i.i + slot}
+                      key={i.i + (i.s ?? '')}
                       className="sp-tile"
                       role="button"
                       tabIndex={0}
@@ -104,7 +140,11 @@ export function SharedPlan() {
                     >
                       <div className="sp-media">
                         <Pics urls={sharedPhotos(i.p)} />
-                        <span className={`sp-slot ${slot === 'alt' ? 'alt' : ''}`}>{slot === 'alt' ? 'Alternative' : SLOT_LABEL[slot]}</span>
+                        {isList ? (
+                          mixed && i.k && <span className="sp-slot alt">{KIND[i.k]}</span>
+                        ) : (
+                          <span className={`sp-slot ${slot === 'alt' ? 'alt' : ''}`}>{slot === 'alt' ? 'Alternative' : SLOT_LABEL[slot]}</span>
+                        )}
                         {i.b !== undefined && <span className="sp-reserved">{reservedLabel(i.b)}</span>}
                       </div>
                       <div className="sp-name">{i.n}</div>
@@ -116,7 +156,7 @@ export function SharedPlan() {
             </section>
           )
         })}
-        {data && <p className="hint sp-tip">Tap a place for the address, Google Maps and Tabelog.</p>}
+        {data && <p className="hint sp-tip">Tap a place for the address and links.</p>}
         <button className="link" onClick={openApp}>
           Open Japan Finder
         </button>

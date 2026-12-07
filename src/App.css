@@ -564,3 +564,8 @@ select.input {
 /* Map: Saved is a heart switch beside the category chips */
 .chip.saved-toggle { display: flex; align-items: center; padding: 5px 10px; }
 .chip.saved-toggle.on { background: var(--accent); border-color: var(--accent); color: #fffdf8; }
+
+/* Shared list of saved places */
+.btn.share-list { display: flex; align-items: center; gap: 6px; flex: none; }
+.sp-title { font-size: 26px; line-height: 31px; }
+.sp-all { align-self: flex-start; text-decoration: none; margin-bottom: 8px; }

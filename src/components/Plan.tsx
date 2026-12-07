@@ -19,6 +19,7 @@ import {
   toShared,
   tripDays,
   type Plan,
+  type SharedPlan,
   type Slot,
 } from '../plan'
 import type { Place } from '../types'
@@ -146,22 +147,38 @@ export function AddToDay({ place, plan, setPlan, onClose }: { place: Place; plan
   )
 }
 
-/** Builds the read-only link, then hands it to the phone's share sheet. */
-function ShareDays({ plan, dates, saved, title, apiKey, onClose }: { plan: Plan; dates: string[]; saved: Place[]; title: string; apiKey?: string; onClose: () => void }) {
+/**
+ * Builds a read-only link and hands it to the phone's share sheet. `places` are
+ * the places the link will show; `make` turns the looked-up Japanese names and
+ * picture addresses into the data that goes in the link.
+ */
+export function ShareSheet({
+  title,
+  places,
+  make,
+  defaultPics,
+  apiKey,
+  onClose,
+}: {
+  title: string
+  places: Place[]
+  make: (jaNames: Record<string, string>, photos: Record<string, string[]>) => SharedPlan
+  defaultPics: number
+  apiKey?: string
+  onClose: () => void
+}) {
   const [url, setUrl] = useState('')
-  // A whole trip with several pictures per place makes a very long link, so it starts at one each.
-  const [pics, setPics] = useState(dates.length > 1 ? 1 : 3)
+  const [pics, setPics] = useState(defaultPics)
   const photoCache = useRef<Record<string, string[]>>({})
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     let off = false
     ;(async () => {
       // Tabelog's search wants Japanese names; look up the ones not known yet.
-      const ids = new Set(dates.flatMap((d) => (plan.days[d]?.items ?? []).map((i) => i.id)))
       const names: Record<string, string> = {}
       await Promise.all(
-        saved
-          .filter((p) => ids.has(p.id) && !p.tabelogUrl)
+        places
+          .filter((p) => p.category !== 'shopping' && !p.tabelogUrl)
           .map(async (p) => {
             const ja = await japaneseName(p)
             if (ja !== p.name) names[p.id] = ja
@@ -171,22 +188,20 @@ function ShareDays({ plan, dates, saved, title, apiKey, onClose }: { plan: Plan;
       const photos = photoCache.current
       if (pics && apiKey)
         await Promise.all(
-          saved
-            .filter((p) => ids.has(p.id))
-            .map(async (p) => {
-              const names = (p.photoNames ?? (p.photoName ? [p.photoName] : [])).slice(0, pics)
-              const have = (photos[p.id] ??= [])
-              // Only fetch the ones not fetched yet; each is one photo request.
-              for (let i = have.length; i < names.length && canUse('photo'); i++) {
-                bumpUsage('photo')
-                const u = await photoPublicUrl(names[i], apiKey)
-                if (!u) break
-                have.push(u)
-              }
-            }),
+          places.map(async (p) => {
+            const list = (p.photoNames ?? (p.photoName ? [p.photoName] : [])).slice(0, pics)
+            const have = (photos[p.id] ??= [])
+            // Only fetch the ones not fetched yet; each is one photo request.
+            for (let i = have.length; i < list.length && canUse('photo'); i++) {
+              bumpUsage('photo')
+              const u = await photoPublicUrl(list[i], apiKey)
+              if (!u) break
+              have.push(u)
+            }
+          }),
         )
       const chosen = Object.fromEntries(Object.entries(photos).map(([id, list]) => [id, list.slice(0, pics)]))
-      const link = shareLink(await encodeShared(toShared(plan, dates, saved, names, pics ? chosen : {})))
+      const link = shareLink(await encodeShared(make(names, pics ? chosen : {})))
       if (!off) setUrl(link)
     })()
     return () => {
@@ -203,13 +218,9 @@ function ShareDays({ plan, dates, saved, title, apiKey, onClose }: { plan: Plan;
     }
   }
   return (
-    <Sheet title="Share" hint={`${title}. Anyone with the link can view it. They can't change your plan, and they don't need the app set up.`} onClose={onClose}>
+    <Sheet title="Share" hint={`${title}. Anyone with the link can view it. They can't change anything, and they don't need the app set up.`} onClose={onClose}>
       {typeof navigator.share === 'function' && (
-        <button
-          className="btn primary big"
-          disabled={!url}
-          onClick={() => navigator.share({ title: `Japan plan: ${title}`, url }).catch(() => {})}
-        >
+        <button className="btn primary big" disabled={!url} onClick={() => navigator.share({ title, url }).catch(() => {})}>
           {url ? 'Share link' : 'Preparing link…'}
         </button>
       )}
@@ -458,7 +469,17 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap, apiKey }: Props) {
         </Sheet>
       )}
 
-      {sharing && <ShareDays plan={plan} dates={sharing.dates} saved={saved} title={sharing.title} apiKey={apiKey} onClose={() => setSharing(null)} />}
+      {sharing && (
+        <ShareSheet
+          title={`Japan plan: ${sharing.title}`}
+          places={saved.filter((p) => sharing.dates.some((d) => plan.days[d]?.items.some((i) => i.id === p.id)))}
+          make={(names, photos) => toShared(plan, sharing.dates, saved, names, photos)}
+          // A whole trip with several pictures per place makes a very long link, so it starts at one each.
+          defaultPics={sharing.dates.length > 1 ? 1 : 3}
+          apiKey={apiKey}
+          onClose={() => setSharing(null)}
+        />
+      )}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { createContext } from 'react'
 import { tabelogEnglish, tabelogPref } from './links'
-import type { Place } from './types'
+import { CITIES, cityOf } from './areas'
+import type { Category, Place } from './types'
 
 /** Meals of the day, plus `alt` for the day's list of alternatives. */
 export type Slot = 'breakfast' | 'lunch' | 'dinner' | 'alt'
@@ -111,7 +112,8 @@ export const PlanContext = createContext<{ plan: Plan; openAdd: (p: Place) => vo
 // needs no account, no API key and no server.
 
 export interface SharedItem {
-  /** slot */ s: Slot
+  /** slot (plans only) */ s?: Slot
+  /** category (lists only) */ k?: Category
   /** name */ n: string
   /** address */ a?: string
   /** Google place id */ i: string
@@ -126,12 +128,34 @@ export interface SharedItem {
 }
 export interface SharedPlan {
   v: 1
-  d: { date: string; city?: string; items: SharedItem[] }[]
+  /** Title, for a shared list of saved places. Plans have none. */
+  t?: string
+  /** Groups: the days of a plan (`date`), or the cities of a list (`label`). */
+  d: { date?: string; label?: string; city?: string; items: SharedItem[] }[]
 }
 
 const PHOTO_HOST = 'https://lh3.googleusercontent.com/'
 export const sharedPhotos = (p: string | string[] | undefined) =>
   (p === undefined ? [] : Array.isArray(p) ? p : [p]).map((u) => (u.startsWith('http') ? u : PHOTO_HOST + u))
+
+function sharedItem(p: Place, jaNames: Record<string, string>, photos: Record<string, string[]>): SharedItem {
+  const item: SharedItem = { n: p.name, i: p.id }
+  if (p.address) item.a = p.address
+  if (p.category !== 'shopping') {
+    if (p.tabelogUrl) item.t = tabelogEnglish(p.tabelogUrl)
+    else {
+      if (jaNames[p.id]) item.j = jaNames[p.id]
+      const pref = tabelogPref(p.address)
+      if (pref) item.r = pref
+    }
+  }
+  if (p.note) item.o = p.note
+  if (p.rating !== undefined) item.g = p.rating
+  if (p.typeLabel) item.y = p.typeLabel
+  const pics = photos[p.id]
+  if (pics?.length) item.p = pics.map((u) => (u.startsWith(PHOTO_HOST) ? u.slice(PHOTO_HOST.length) : u))
+  return item
+}
 
 export function toShared(
   plan: Plan,
@@ -146,26 +170,34 @@ export function toShared(
     d: dates.flatMap((date) => {
       const day = plan.days[date]
       const items = (day?.items ?? []).flatMap((it) => {
-          const p = byId.get(it.id)
-          if (!p) return []
-          const item: SharedItem = { s: slotOf(it.slot), n: p.name, i: p.id }
-          if (p.address) item.a = p.address
-          if (p.tabelogUrl) item.t = tabelogEnglish(p.tabelogUrl)
-          else {
-            if (jaNames[p.id]) item.j = jaNames[p.id]
-            const pref = tabelogPref(p.address)
-            if (pref) item.r = pref
-          }
-          if (p.note) item.o = p.note
-          if (p.rating !== undefined) item.g = p.rating
-          if (p.typeLabel) item.y = p.typeLabel
-          if (it.reserved) item.b = it.time ?? ''
-          const pics = photos[p.id]
-          if (pics?.length) item.p = pics.map((u) => (u.startsWith(PHOTO_HOST) ? u.slice(PHOTO_HOST.length) : u))
-          return [item]
-        })
+        const p = byId.get(it.id)
+        if (!p) return []
+        const item = sharedItem(p, jaNames, photos)
+        item.s = slotOf(it.slot)
+        if (it.reserved) item.b = it.time ?? ''
+        return [item]
+      })
       // Days with nothing on them are left out of the link.
       return items.length ? [{ date, city: day?.city, items }] : []
+    }),
+  }
+}
+
+/** A list of saved places to share, grouped by city in trip order. */
+export function toSharedList(
+  places: Place[],
+  title: string,
+  jaNames: Record<string, string>,
+  photos: Record<string, string[]> = {},
+): SharedPlan {
+  return {
+    v: 1,
+    t: title,
+    d: [...CITIES, 'Other'].flatMap((city) => {
+      const items = places
+        .filter((p) => cityOf(p.location) === city)
+        .map((p) => ({ ...sharedItem(p, jaNames, photos), k: p.category }))
+      return items.length ? [{ label: city, items }] : []
     }),
   }
 }

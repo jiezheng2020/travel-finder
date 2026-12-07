@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { AREAS, CITIES, cityOf } from './areas'
-import { AddTabelog } from './components/AddTabelog'
 import { EditSaved } from './components/EditSaved'
 import { MapView } from './components/MapView'
 import { Icon } from './components/Icon'
 import { Loader } from './components/Logo'
-import { AddToDay, PlanView } from './components/Plan'
+import { AddToDay, PlanView, ShareSheet } from './components/Plan'
 import { PlaceCard } from './components/PlaceCard'
 import { SearchPanel, type SearchRequest } from './components/SearchPanel'
 import { Settings } from './components/Settings'
@@ -14,7 +13,7 @@ import { KeySetup, Splash, Welcome } from './components/Welcome'
 import { distanceMeters, getCurrentPosition } from './geo'
 import { tabelogBrowseUrl } from './links'
 import { searchBounds, searchMore, searchPlaces, type Bounds, type MoreCursor } from './places'
-import { EMPTY_PLAN, PlanContext, tripDays, type Plan } from './plan'
+import { EMPTY_PLAN, PlanContext, toSharedList, tripDays, type Plan } from './plan'
 import { useStored } from './storage'
 import { useCloudSync } from './sync'
 import { CATEGORIES, type Category, type LatLng, type Place } from './types'
@@ -71,7 +70,7 @@ export default function App() {
   const [me, setMe] = useState<LatLng>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [sheet, setSheet] = useState<'settings' | 'addTabelog' | null>(null)
+  const [sheet, setSheet] = useState<'settings' | null>(null)
   const [editing, setEditing] = useState<Place | null>(null)
   const [mapFocus, setMapFocus] = useState<Place>()
   const [mapFilter, setMapFilter] = useState<'all' | Category | 'saved'>('all')
@@ -80,6 +79,7 @@ export default function App() {
   const [savedView, setSavedView] = useStored<'places' | 'plan'>('savedView', 'places')
   const [plan, setPlan] = useStored<Plan>('plan', EMPTY_PLAN)
   const [planning, setPlanning] = useState<Place | null>(null)
+  const [sharingList, setSharingList] = useState(false)
 
   // Map progress: ids only, which is all Google's terms let us keep.
   const [seen, setSeen] = useStored<string[]>('seen', [])
@@ -318,6 +318,11 @@ export default function App() {
     (p) => (savedFilter === 'all' || p.category === savedFilter) && (cityFilter === 'all' || cityOf(p.location) === cityFilter),
   )
 
+  // What a shared list is called, from the filters in use: "My saved clothes shops in Tokyo".
+  const listTitle = `My saved ${
+    savedFilter === 'all' ? 'places' : savedFilter === 'food' ? 'restaurants' : savedFilter === 'cafe' ? 'cafés' : 'clothes shops'
+  }${cityFilter === 'all' ? ' in Japan' : cityFilter === 'Other' ? '' : ` in ${cityFilter}`}`
+
   // Sign-in comes first, then the API key, then the app.
   if (cloud.status === 'loading') return <Splash text="Loading…" />
   if (cloud.enabled && !signedIn && !guest)
@@ -469,8 +474,9 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              <button className="btn primary small" onClick={() => setSheet('addTabelog')} disabled={!apiKey}>
-                + Tabelog link
+              <button className="btn primary small share-list" onClick={() => setSharingList(true)} disabled={savedShown.length === 0}>
+                <Icon name="share" size={14} />
+                Share
               </button>
             </div>
             {savedCities.length > 1 && (
@@ -489,7 +495,7 @@ export default function App() {
             )}
             {savedShown.length === 0 && saved.length > 0 && <p className="empty">Nothing saved matches these filters.</p>}
             {saved.length === 0 && (
-              <p className="empty">Tap the heart on a place to save it, or add a restaurant from a Tabelog link.</p>
+              <p className="empty">Tap the heart on a place to save it.</p>
             )}
             <div className="list">
               {(me
@@ -582,12 +588,14 @@ export default function App() {
           cloud={cloud}
         />
       )}
-      {sheet === 'addTabelog' && (
-        <AddTabelog
+      {sharingList && (
+        <ShareSheet
+          title={listTitle}
+          places={savedShown}
+          make={(names, photos) => toSharedList(savedShown, listTitle, names, photos)}
+          defaultPics={1}
           apiKey={apiKey}
-          near={me}
-          onAdd={(p) => upsertSaved(p)}
-          onClose={() => setSheet(null)}
+          onClose={() => setSharingList(false)}
         />
       )}
       {editing && <EditSaved place={editing} onSave={upsertSaved} onClose={() => setEditing(null)} />}
