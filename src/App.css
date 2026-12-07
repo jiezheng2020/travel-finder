@@ -560,3 +560,7 @@ select.input {
 }
 .sp-media:has(.sp-reserved) .sp-dots { justify-content: flex-end; padding-right: 8px; box-sizing: border-box; }
 .sp-reserved-line { margin: 0; color: var(--accent); font-weight: 700; }
+
+/* Map: Saved is a heart switch beside the category chips */
+.chip.saved-toggle { display: flex; align-items: center; padding: 5px 10px; }
+.chip.saved-toggle.on { background: var(--accent); border-color: var(--accent); color: #fffdf8; }

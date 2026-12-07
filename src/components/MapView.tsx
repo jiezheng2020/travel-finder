@@ -566,12 +566,12 @@ export function MapView({
 
   useEffect(() => setSelectedId(focus?.id), [focus])
 
+  // Saved is its own switch, so it combines with a category: Saved + Clothes = saved clothes shops.
+  const [savedOnly, setSavedOnly] = useState(false)
+  const cat = filter === 'saved' ? 'all' : filter
   const shown = useMemo(
-    () =>
-      places.filter((p) =>
-        filter === 'all' ? true : filter === 'saved' ? savedIds.has(p.id) : p.category === filter,
-      ),
-    [places, filter, savedIds],
+    () => places.filter((p) => (cat === 'all' || p.category === cat) && (!savedOnly || savedIds.has(p.id))),
+    [places, cat, savedOnly, savedIds],
   )
   // Skipped places leave the map; the Skipped chip shows only those, to put one back.
   const [showSkipped, setShowSkipped] = useState(false)
@@ -588,7 +588,7 @@ export function MapView({
   const cards = useMemo(() => {
     const left = shown.filter((p) => skippedIds.has(p.id) === showSkipped)
     if (left.length === 0) return left
-    const key = `${filter}|${showSkipped}|${shown.length}`
+    const key = `${filter}|${savedOnly}|${showSkipped}|${shown.length}`
     if (anchor.current?.key !== key) {
       const nearMe = me && left.some((p) => distanceMeters(me, p.location) < 3000)
       anchor.current = { key, loc: (nearMe ? me : center.current) ?? me ?? left[0].location }
@@ -607,7 +607,7 @@ export function MapView({
     return out
     // `me` is read only when the starting point is chosen, so walking around does not reshuffle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, skippedIds, showSkipped, filter])
+  }, [shown, skippedIds, showSkipped, filter, savedOnly])
   const selected = cards.find((p) => p.id === selectedId)
   const [flyTo, setFlyTo] = useState<{ loc: LatLng; n: number }>()
   const points = [...cards.map((p) => p.location), ...(me ? [me] : [])]
@@ -686,11 +686,20 @@ export function MapView({
         </div>
       ) : (
         <div className="map-filters">
-          {(['all', ...CATEGORIES, 'saved'] as const).map((f) => (
-            <button key={f} className={`chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>
-              {f === 'all' ? 'All' : f === 'food' ? 'Food' : f === 'cafe' ? 'Cafés' : f === 'shopping' ? 'Clothes' : 'Saved'}
+          {(['all', ...CATEGORIES] as const).map((f) => (
+            <button key={f} className={`chip ${cat === f ? 'on' : ''}`} onClick={() => setFilter(f)}>
+              {f === 'all' ? 'All' : f === 'food' ? 'Food' : f === 'cafe' ? 'Cafés' : 'Clothes'}
             </button>
           ))}
+          <button
+            className={`chip saved-toggle ${savedOnly ? 'on' : ''}`}
+            onClick={() => setSavedOnly(!savedOnly)}
+            aria-pressed={savedOnly}
+            aria-label="Show only saved places"
+            title="Only saved"
+          >
+            <Icon name="heart" size={15} filled={savedOnly} />
+          </button>
           <button
             className="chip more-btn"
             onClick={() => {
@@ -748,7 +757,7 @@ export function MapView({
         ) : (
           <VectorBase styleId={styleId} onFail={() => setVectorFailed(true)} />
         )}
-        <Fit points={points} focus={focus?.location} fitKey={`${filter}|${focus?.id ?? ''}`} />
+        <Fit points={points} focus={focus?.location} fitKey={`${filter}|${savedOnly}|${focus?.id ?? ''}`} />
         <FollowControl following={following} setFollowing={setFollowing} me={me} />
         <CloseOnMapTap
           onTap={() => {
@@ -831,10 +840,10 @@ export function MapView({
             loading={loading}
             raised={cards.length > 0}
             onSearch={(b) => {
-              // Search only for what the filter shows; Saved has nothing to search for, so it widens to All.
-              if (filter === 'saved') setFilter('all')
+              // Search only for the category shown. New results are not saved yet, so the Saved switch turns off to show them.
+              setSavedOnly(false)
               setShowSkipped(false)
-              onSearchArea(b, filter === 'all' || filter === 'saved' ? CATEGORIES : [filter])
+              onSearchArea(b, cat === 'all' ? CATEGORIES : [cat])
             }}
           />
         )}
