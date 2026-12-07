@@ -147,8 +147,9 @@ export function AddToDay({ place, plan, setPlan, onClose }: { place: Place; plan
 /** Builds the read-only link, then hands it to the phone's share sheet. */
 function ShareDays({ plan, dates, saved, title, apiKey, onClose }: { plan: Plan; dates: string[]; saved: Place[]; title: string; apiKey?: string; onClose: () => void }) {
   const [url, setUrl] = useState('')
-  const [pics, setPics] = useState(true)
-  const photoCache = useRef<Record<string, string>>({})
+  // A whole trip with several pictures per place makes a very long link, so it starts at one each.
+  const [pics, setPics] = useState(dates.length > 1 ? 1 : 3)
+  const photoCache = useRef<Record<string, string[]>>({})
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     let off = false
@@ -169,14 +170,21 @@ function ShareDays({ plan, dates, saved, title, apiKey, onClose }: { plan: Plan;
       if (pics && apiKey)
         await Promise.all(
           saved
-            .filter((p) => ids.has(p.id) && !photos[p.id] && (p.photoNames?.[0] ?? p.photoName) && canUse('photo'))
+            .filter((p) => ids.has(p.id))
             .map(async (p) => {
-              bumpUsage('photo')
-              const u = await photoPublicUrl((p.photoNames?.[0] ?? p.photoName)!, apiKey)
-              if (u) photos[p.id] = u
+              const names = (p.photoNames ?? (p.photoName ? [p.photoName] : [])).slice(0, pics)
+              const have = (photos[p.id] ??= [])
+              // Only fetch the ones not fetched yet; each is one photo request.
+              for (let i = have.length; i < names.length && canUse('photo'); i++) {
+                bumpUsage('photo')
+                const u = await photoPublicUrl(names[i], apiKey)
+                if (!u) break
+                have.push(u)
+              }
             }),
         )
-      const link = shareLink(await encodeShared(toShared(plan, dates, saved, names, pics ? photos : {})))
+      const chosen = Object.fromEntries(Object.entries(photos).map(([id, list]) => [id, list.slice(0, pics)]))
+      const link = shareLink(await encodeShared(toShared(plan, dates, saved, names, pics ? chosen : {})))
       if (!off) setUrl(link)
     })()
     return () => {
@@ -206,18 +214,24 @@ function ShareDays({ plan, dates, saved, title, apiKey, onClose }: { plan: Plan;
       <button className="btn big" disabled={!url} onClick={copy}>
         {copied ? 'Copied' : url ? 'Copy link' : 'Preparing link…'}
       </button>
-      <label className="toggle">
-        <input
-          type="checkbox"
-          checked={pics}
-          onChange={(e) => {
-            setUrl('')
-            setCopied(false)
-            setPics(e.target.checked)
-          }}
-        />
-        Include pictures (makes the link longer)
-      </label>
+      <label className="label">Pictures per place</label>
+      <div className="chips">
+        {[0, 1, 3, 5].map((n) => (
+          <button
+            key={n}
+            className={`chip ${pics === n ? 'on' : ''}`}
+            onClick={() => {
+              if (n === pics) return
+              setUrl('')
+              setCopied(false)
+              setPics(n)
+            }}
+          >
+            {n === 0 ? 'None' : n}
+          </button>
+        ))}
+      </div>
+      <p className="hint">More pictures make a longer link. If an app won't send it, pick fewer.</p>
     </Sheet>
   )
 }

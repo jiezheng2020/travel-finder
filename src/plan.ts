@@ -93,7 +93,7 @@ export interface SharedItem {
   /** Japanese name, for a Tabelog search */ j?: string
   /** note */ o?: string
   /** Tabelog region, for the search */ r?: string
-  /** picture: a Google photo address that needs no key (shortened) */ p?: string
+  /** pictures: Google photo addresses that need no key (shortened). One string in older links. */ p?: string | string[]
 }
 export interface SharedPlan {
   v: 1
@@ -101,14 +101,15 @@ export interface SharedPlan {
 }
 
 const PHOTO_HOST = 'https://lh3.googleusercontent.com/'
-export const sharedPhoto = (p: string) => (p.startsWith('http') ? p : PHOTO_HOST + p)
+export const sharedPhotos = (p: string | string[] | undefined) =>
+  (p === undefined ? [] : Array.isArray(p) ? p : [p]).map((u) => (u.startsWith('http') ? u : PHOTO_HOST + u))
 
 export function toShared(
   plan: Plan,
   dates: string[],
   saved: Place[],
   jaNames: Record<string, string>,
-  photos: Record<string, string> = {},
+  photos: Record<string, string[]> = {},
 ): SharedPlan {
   const byId = new Map(saved.map((p) => [p.id, p]))
   return {
@@ -127,8 +128,8 @@ export function toShared(
             if (pref) item.r = pref
           }
           if (p.note) item.o = p.note
-          const photo = photos[p.id]
-          if (photo) item.p = photo.startsWith(PHOTO_HOST) ? photo.slice(PHOTO_HOST.length) : photo
+          const pics = photos[p.id]
+          if (pics?.length) item.p = pics.map((u) => (u.startsWith(PHOTO_HOST) ? u.slice(PHOTO_HOST.length) : u))
           return [item]
         })
       // Days with nothing on them are left out of the link.
