@@ -212,6 +212,7 @@ export default function App() {
           ? tabelogBrowseUrl({
               areaJa,
               areaPath: area?.tabelog,
+              pref: area ? { Tokyo: 'tokyo', Osaka: 'osaka', Sapporo: 'hokkaido' }[area.city] : undefined,
               keyword: req.keyword.trim() || (category === 'cafe' ? 'cafe' : ''),
             })
           : undefined

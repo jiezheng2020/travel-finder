@@ -7,7 +7,6 @@ import type { Place } from './types'
  * Tabelog's own search, which is the closest thing to a direct hand-off.
  */
 // Links go to Tabelog's English pages (tabelog.com/en/...), which mirror the Japanese paths.
-const TABELOG_SEARCH = 'https://tabelog.com/en/rstLst/'
 
 /** Point a Tabelog link (for example one pasted from the Japanese site) at the English page. */
 export function tabelogEnglish(url: string): string {
@@ -52,12 +51,6 @@ export function tabelogSearchUrl(name: string, pref?: string): string {
   return `https://tabelog.com/en/${pref ? pref + '/' : ''}rstLst/?${q.toString()}`
 }
 
-function tabelogQuery(params: Record<string, string>): string {
-  // `sk` is Tabelog's keyword box and `sa` its area box; `sw` mirrors the keyword.
-  const q = new URLSearchParams({ vs: '1', ...params })
-  if (params.sk) q.set('sw', params.sk)
-  return `${TABELOG_SEARCH}?${q.toString()}`
-}
 
 /**
  * Tabelog's search matches names as written in Japanese, which the result
@@ -91,14 +84,18 @@ export function tabelogUrl(p: Place): string {
  * narrows the list to that area. Tabelog's separate area box only accepts
  * areas picked from its own menu, so it can't be filled in from a link.
  */
-export function tabelogBrowseUrl(o: { areaJa: string; areaPath?: string; keyword?: string }): string {
-  const kw = o.keyword?.trim()
-  const kwJa = kw ? (FOOD_JA[kw.toLowerCase()] ?? kw) : ''
+export function tabelogBrowseUrl(o: { areaJa: string; areaPath?: string; keyword?: string; pref?: string }): string {
+  // Only a kind of food narrows the list ("ramen" becomes ラーメン). Anything else
+  // typed in the search box, such as a restaurant's name, is left out: with it
+  // Tabelog searched for "浅草 Tonkatsu hajime" instead of listing Asakusa.
+  const kwJa = FOOD_JA[o.keyword?.trim().toLowerCase() ?? ''] ?? ''
   if (o.areaPath) {
     const base = `https://tabelog.com/en/${o.areaPath}/rstLst/`
     return kwJa ? `${base}?${new URLSearchParams({ sk: kwJa, sw: kwJa }).toString()}` : base
   }
-  return tabelogQuery({ sk: [o.areaJa, kwJa].filter(Boolean).join(' ') })
+  const sk = [o.areaJa, kwJa].filter(Boolean).join(' ')
+  // Inside the prefecture when known, so a same-named place elsewhere in Japan can't match.
+  return `https://tabelog.com/en/${o.pref ? o.pref + '/' : ''}rstLst/?${new URLSearchParams({ vs: '1', sk, sw: sk }).toString()}`
 }
 
 export function directionsUrl(p: Place, app: 'apple' | 'google' = 'google'): string {
