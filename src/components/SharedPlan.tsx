@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { tabelogSearchUrl } from '../links'
 import { SHARE_HASH, SLOTS, SLOT_LABEL, dayLabel, reservedLabel, decodeShared, sharedPhotos, slotOf, type SharedItem, type SharedPlan as Data } from '../plan'
@@ -35,7 +35,68 @@ function allInMaps(items: SharedItem[]): string | undefined {
 }
 
 /** Swipeable pictures. Ones that no longer load (Google's addresses expire) drop out. */
+/** A sharper copy of a shared picture for full screen; the link carries a small one. */
+const bigger = (u: string) => u.replace(/-w\d+(-h\d+)?$/, '-w1200')
+
+/** Full-screen pictures: swipe sideways, swipe down or tap × to close. */
+function Full({ urls, start, onClose }: { urls: string[]; start: number; onClose: () => void }) {
+  const strip = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState(start)
+  const touch = useRef<{ x: number; y: number }>(undefined)
+  useLayoutEffect(() => {
+    const el = strip.current
+    if (el) el.scrollLeft = start * el.clientWidth
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return createPortal(
+    <div
+      className="viewer"
+      role="dialog"
+      aria-label="Photos"
+      onClick={(e) => e.stopPropagation()}
+      onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+      onTouchEnd={(e) => {
+        const t = touch.current
+        if (!t) return
+        const dx = e.changedTouches[0].clientX - t.x
+        const dy = e.changedTouches[0].clientY - t.y
+        if (dy > 90 && dy > Math.abs(dx) * 1.5) onClose()
+      }}
+    >
+      <div
+        ref={strip}
+        className="viewer-strip"
+        onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
+      >
+        {urls.map((u) => (
+          <div className="viewer-slide" key={u}>
+            <img
+              src={bigger(u)}
+              alt=""
+              referrerPolicy="no-referrer"
+              // If the sharper copy is refused, show the one the link came with.
+              onError={(e) => {
+                if (e.currentTarget.src !== u) e.currentTarget.src = u
+              }}
+            />
+          </div>
+        ))}
+      </div>
+      <button className="viewer-close" onClick={onClose} aria-label="Close photos">
+        ×
+      </button>
+      {urls.length > 1 && (
+        <span className="viewer-count">
+          {at + 1} / {urls.length}
+        </span>
+      )}
+    </div>,
+    document.body,
+  )
+}
+
 function Pics({ urls, tall }: { urls: string[]; tall?: boolean }) {
+  const [full, setFull] = useState(false)
   const [bad, setBad] = useState<Set<string>>(new Set())
   const [at, setAt] = useState(0)
   const strip = useRef<HTMLDivElement>(null)
@@ -49,9 +110,19 @@ function Pics({ urls, tall }: { urls: string[]; tall?: boolean }) {
         onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
       >
         {ok.map((u) => (
-          <img key={u} src={u} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad((b) => new Set(b).add(u))} />
+          <img
+            key={u}
+            src={u}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setBad((b) => new Set(b).add(u))}
+            // In the detail view, tapping a picture opens it full screen.
+            onClick={tall ? () => setFull(true) : undefined}
+          />
         ))}
       </div>
+      {full && <Full urls={ok} start={at} onClose={() => setFull(false)} />}
       {ok.length > 1 && (
         <div className="sp-dots">
           {ok.map((u, i) => (

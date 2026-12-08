@@ -582,3 +582,7 @@ select.input {
 .banner.error { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
 .banner.error > span { flex: 1; }
 .banner-close { flex: none; background: none; border: 0; padding: 2px; margin: -1px -2px 0 0; color: inherit; cursor: pointer; display: flex; }
+
+/* Photos inside the plan's place sheet */
+.plan-photos { border-radius: 4px; overflow: hidden; position: relative; }
+.sp-pics.tall img { cursor: zoom-in; }

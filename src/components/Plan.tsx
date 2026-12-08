@@ -27,7 +27,7 @@ import { Directions } from './Directions'
 import { Icon } from './Icon'
 import { photoPublicUrl } from '../places'
 import { bumpUsage, canUse } from '../usage'
-import { Thumb } from './Photo'
+import { Photo, Thumb } from './Photo'
 import { japaneseName } from './Share'
 
 type SetPlan = (f: (p: Plan) => Plan) => void
@@ -407,6 +407,12 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap, apiKey }: Props) {
 
       {open && openItem && (
         <Sheet title={openItem.name} hint={[dayLabel(open.date), openItem.address].filter(Boolean).join(' · ')} onClose={() => setOpen(null)}>
+          {apiKey && (openItem.photoNames?.length || openItem.photoName) && (
+            // Swipe through the photos; tapping one opens it full screen.
+            <div className="plan-photos">
+              <Photo key={openItem.id} placeId={openItem.id} photoNames={openItem.photoNames ?? [openItem.photoName!]} apiKey={apiKey} auto />
+            </div>
+          )}
           {openItem.note && <div className="note">{openItem.note}</div>}
           <div className="actions">
             <a className="btn tabelog" href={tabelogUrl(openItem)} target="_blank" rel="noreferrer">
