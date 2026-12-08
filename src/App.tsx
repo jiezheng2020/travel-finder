@@ -29,6 +29,12 @@ interface Results {
   origin?: LatLng
   label: string
   more?: MoreCursor
+  /**
+   * Where each "Show more" batch starts in `places`. Batches are listed one
+   * after another (each sorted on its own), so new places appear below the
+   * ones already seen instead of being scattered among them by the sort.
+   */
+  cuts?: number[]
   /** Identifies the search that produced this, for reuse */
   cacheKey?: string
   /** True when shown from an earlier identical search instead of asking Google */
@@ -233,7 +239,9 @@ export default function App() {
       setResults((r) => {
         const now = r[category]
         if (!now) return r
-        const merged = { ...now, places: mergePlaces(now.places, next.places), more: next.more }
+        const places = mergePlaces(now.places, next.places)
+        const cuts = places.length > now.places.length ? [...(now.cuts ?? []), now.places.length] : now.cuts
+        const merged = { ...now, places, cuts, more: next.more }
         const cached = now.cacheKey ? searchCache.current.get(now.cacheKey) : undefined
         if (cached) cached.res = merged // keep the extra pages for a repeat of this search
         return { ...r, [category]: merged }
@@ -311,6 +319,19 @@ export default function App() {
   // Places skipped on the map stay out of the lists too, on every new search.
   const listed = current ? current.places.filter((p) => !skippedIds.has(p.id)) : []
   const hiddenCount = current ? current.places.length - listed.length : 0
+  // The first results, then one group per "Show more".
+  const groups = current
+    ? [0, ...(current.cuts ?? [])]
+        .map((from, i, starts) => current.places.slice(from, starts[i + 1]).filter((p) => !skippedIds.has(p.id)))
+        .filter((g, i) => i === 0 || g.length > 0)
+    : []
+  /** Put every batch back into one list, sorted together. */
+  const mergeGroups = () =>
+    setResults((r) => {
+      const out = { ...r }
+      for (const c of CATEGORIES) if (out[c]?.cuts) out[c] = { ...out[c]!, cuts: undefined }
+      return out
+    })
   // Cities that have saved places, in trip order; the city filter only shows when there is a choice.
   const savedCities = [...CITIES, 'Other'].filter((c) => saved.some((p) => cityOf(p.location) === c))
   const cityFilter = savedCities.includes(savedCity) ? savedCity : 'all'
@@ -401,7 +422,14 @@ export default function App() {
                     </button>
                   )}
                 </span>
-                <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                <select
+                  value={sort}
+                  onChange={(e) => {
+                    // Choosing a sort order sorts everything loaded so far together.
+                    mergeGroups()
+                    setSort(e.target.value as Sort)
+                  }}
+                >
                   <option value="distance">Closest to me</option>
                   <option value="rating">Top rated</option>
                 </select>
@@ -414,21 +442,33 @@ export default function App() {
             )}
             {loading && <Loader text={current ? 'Loading…' : `Finding ${NOUN[category]}…`} />}
             {current?.places.length === 0 && <p className="empty">Nothing found. Try a wider radius.</p>}
-            <div className="list">
-              {current &&
-                sorted(listed, me ?? current.origin).map((p) => (
-                  <PlaceCard
-                    key={p.id}
-                    place={savedIds.has(p.id) ? (saved.find((s) => s.id === p.id) ?? p) : p}
-                    origin={me ?? current.origin}
-                    saved={savedIds.has(p.id)}
-                    onToggleSave={toggleSave}
-                    apiKey={apiKey}
-                    showPhoto={showPhotos}
-                    onShowOnMap={showOnMap}
-                  />
-                ))}
-            </div>
+            {groups.map((group, gi) => (
+              <div key={gi} className="list">
+                {gi > 0 && (
+                  <div className="more-divider">
+                    <span>
+                      {group.length} more {group.length === 1 ? 'place' : 'places'}
+                    </span>
+                    <button className="link" onClick={mergeGroups}>
+                      Sort all together
+                    </button>
+                  </div>
+                )}
+                {current &&
+                  sorted(group, me ?? current.origin).map((p) => (
+                    <PlaceCard
+                      key={p.id}
+                      place={savedIds.has(p.id) ? (saved.find((s) => s.id === p.id) ?? p) : p}
+                      origin={me ?? current.origin}
+                      saved={savedIds.has(p.id)}
+                      onToggleSave={toggleSave}
+                      apiKey={apiKey}
+                      showPhoto={showPhotos}
+                      onShowOnMap={showOnMap}
+                    />
+                  ))}
+              </div>
+            ))}
             {hiddenCount > 0 && (
               <p className="hint skipped-note">
                 {hiddenCount} skipped {hiddenCount === 1 ? 'place is' : 'places are'} hidden. Bring them back from the

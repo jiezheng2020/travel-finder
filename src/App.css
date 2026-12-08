@@ -569,3 +569,11 @@ select.input {
 .btn.share-list { display: flex; align-items: center; gap: 6px; flex: none; }
 .sp-title { font-size: 26px; line-height: 31px; }
 .sp-all { align-self: flex-start; text-decoration: none; margin-bottom: 8px; }
+
+/* Results added by Show more sit below the earlier ones, under a divider */
+.list + .list { margin-top: 26px; }
+.more-divider {
+  display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line);
+  padding-top: 12px; color: var(--muted); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+}
+.more-divider .link { padding: 0; font-size: 13px; text-transform: none; letter-spacing: 0; font-weight: 400; }
