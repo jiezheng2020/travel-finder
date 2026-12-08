@@ -577,3 +577,8 @@ select.input {
   padding-top: 12px; color: var(--muted); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
 }
 .more-divider .link { padding: 0; font-size: 13px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+/* Messages: dismissible, and with room before what follows */
+.banner.error { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+.banner.error > span { flex: 1; }
+.banner-close { flex: none; background: none; border: 0; padding: 2px; margin: -1px -2px 0 0; color: inherit; cursor: pointer; display: flex; }

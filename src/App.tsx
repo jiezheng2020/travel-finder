@@ -123,6 +123,8 @@ export default function App() {
   }, [signedIn, setGuest])
 
   const savedIds = useMemo(() => new Set(saved.map((p) => p.id)), [saved])
+  // A message belongs to the screen it came up on: leaving that screen clears it.
+  useEffect(() => setError(''), [tab])
   // A place put on a day is also saved, since the plan is made of saved places.
   const planCtx = useMemo(
     () => ({
@@ -398,8 +400,11 @@ export default function App() {
           </div>
         )}
         {error && (
-          <div className="banner error" onClick={() => setError('')}>
-            {error}
+          <div className="banner error" role="alert">
+            <span>{error}</span>
+            <button className="banner-close" onClick={() => setError('')} aria-label="Dismiss">
+              <Icon name="close" size={16} />
+            </button>
           </div>
         )}
 
@@ -529,7 +534,19 @@ export default function App() {
               </div>
             )}
             {me === undefined && saved.length > 0 && (
-              <button className="link" onClick={() => locate().catch((e) => setError(e.message))}>
+              <button
+                className="link"
+                onClick={() =>
+                  locate().catch((e) =>
+                    // Saved has no "search by area", so say what to do here instead.
+                    setError(
+                      /denied/.test(e.message)
+                        ? 'Location is turned off for this app, so distances can\'t be shown. On iPhone: Settings, Privacy & Security, Location Services, Safari Websites.'
+                        : 'Could not get your location. Try again in a moment.',
+                    ),
+                  )
+                }
+              >
                 Show walking distance from me
               </button>
             )}
