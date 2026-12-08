@@ -24,7 +24,7 @@ export const AREAS: Area[] = [
   { name: 'Ginza', ja: '銀座', tabelog: 'tokyo/A1301/A130101', city: 'Tokyo', center: { lat: 35.6717, lng: 139.765 } },
   { name: 'Harajuku', ja: '原宿', city: 'Tokyo', center: { lat: 35.6702, lng: 139.7027 } },
   { name: 'Omotesando', ja: '表参道', city: 'Tokyo', center: { lat: 35.6652, lng: 139.7123 } },
-  { name: 'Asakusa', ja: '浅草', city: 'Tokyo', center: { lat: 35.7148, lng: 139.7967 } },
+  { name: 'Asakusa', ja: '浅草', tabelog: 'tokyo/A1311/A131102', city: 'Tokyo', center: { lat: 35.7148, lng: 139.7967 } },
   { name: 'Ueno', ja: '上野', city: 'Tokyo', center: { lat: 35.7141, lng: 139.7774 } },
   { name: 'Akihabara', ja: '秋葉原', city: 'Tokyo', center: { lat: 35.6984, lng: 139.7731 } },
   { name: 'Ikebukuro', ja: '池袋', city: 'Tokyo', center: { lat: 35.7295, lng: 139.7109 } },
