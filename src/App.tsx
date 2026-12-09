@@ -82,6 +82,8 @@ export default function App() {
   const [mapFilter, setMapFilter] = useState<'all' | Category | 'saved'>('all')
   const [savedFilter, setSavedFilter] = useState<'all' | Category>('all')
   const [savedCity, setSavedCity] = useState('all')
+  // One switch for the lists and the map. Not remembered between visits: opening hours change.
+  const [openOnly, setOpenOnly] = useState(false)
   const [savedView, setSavedView] = useStored<'places' | 'plan'>('savedView', 'places')
   const [plan, setPlan] = useStored<Plan>('plan', EMPTY_PLAN)
   const [planning, setPlanning] = useState<Place | null>(null)
@@ -317,15 +319,25 @@ export default function App() {
     setTab('map')
   }
 
+  // Open/closed as of the latest searches. A saved place's stored copy can be days old, so it doesn't count.
+  const openIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const c of CATEGORIES) results[c]?.places.forEach((p) => p.openNow === true && ids.add(p.id))
+    return ids
+  }, [results])
+
   const category: Category | null = tab === 'food' || tab === 'cafe' || tab === 'shopping' ? tab : null
   const current = category ? results[category] : null
   // Places skipped on the map stay out of the lists too, on every new search.
-  const listed = current ? current.places.filter((p) => !skippedIds.has(p.id)) : []
-  const hiddenCount = current ? current.places.length - listed.length : 0
+  // "Open now" hides places that are closed or whose hours Google doesn't know.
+  const passes = (p: Place) => !skippedIds.has(p.id) && (!openOnly || p.openNow === true)
+  const listed = current ? current.places.filter(passes) : []
+  const hiddenCount = current ? current.places.filter((p) => skippedIds.has(p.id)).length : 0
+  const closedCount = current && openOnly ? current.places.filter((p) => !skippedIds.has(p.id) && p.openNow !== true).length : 0
   // The first results, then one group per "Show more".
   const groups = current
     ? [0, ...(current.cuts ?? [])]
-        .map((from, i, starts) => current.places.slice(from, starts[i + 1]).filter((p) => !skippedIds.has(p.id)))
+        .map((from, i, starts) => current.places.slice(from, starts[i + 1]).filter(passes))
         .filter((g, i) => i === 0 || g.length > 0)
     : []
   /** Put every batch back into one list, sorted together. */
@@ -428,6 +440,9 @@ export default function App() {
                     </button>
                   )}
                 </span>
+                <button className={`chip open-chip ${openOnly ? 'on' : ''}`} onClick={() => setOpenOnly(!openOnly)} aria-pressed={openOnly}>
+                  Open now
+                </button>
                 <select
                   value={sort}
                   onChange={(e) => {
@@ -448,6 +463,15 @@ export default function App() {
             )}
             {loading && <Loader text={current ? 'Loading…' : `Finding ${NOUN[category]}…`} />}
             {current?.places.length === 0 && <p className="empty">Nothing found. Try a wider radius.</p>}
+            {current && closedCount > 0 && (
+              <p className="hint closed-note">
+                {listed.length === 0 ? 'Nothing here is open right now. ' : ''}
+                {closedCount} closed or without hours {closedCount === 1 ? 'is' : 'are'} hidden.{' '}
+                <button className="link" onClick={() => setOpenOnly(false)}>
+                  Show all
+                </button>
+              </p>
+            )}
             {groups.map((group, gi) => (
               <div key={gi} className="list">
                 {gi > 0 && (
@@ -581,6 +605,9 @@ export default function App() {
         {tab === 'map' && (
           <MapView
             places={mapPlaces}
+            openIds={openIds}
+            openOnly={openOnly}
+            setOpenOnly={setOpenOnly}
             savedIds={savedIds}
             seenIds={seenIds}
             skippedIds={skippedIds}

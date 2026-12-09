@@ -586,3 +586,14 @@ select.input {
 /* Photos inside the plan's place sheet */
 .plan-photos { border-radius: 4px; overflow: hidden; position: relative; }
 .sp-pics.tall img { cursor: zoom-in; }
+
+/* Open now filter */
+.results-head { flex-wrap: wrap; gap: 8px; }
+.results-head > span { flex: 1 1 100%; }
+.results-head select { margin-left: auto; }
+.chip.open-chip { padding: 5px 12px; font-size: 13px; }
+.closed-note { text-align: center; margin: 16px 0 0; }
+.closed-note .link { padding: 0; font-size: 13px; }
+.map-filters { gap: 4px; }
+.map-filters .chip { padding: 6px 9px; font-size: 13px; }
+.map-filters .chip.more-btn, .map-filters .chip.saved-toggle { padding: 6px 8px; }

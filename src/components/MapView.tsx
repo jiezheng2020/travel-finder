@@ -529,6 +529,10 @@ interface Props {
   onSearchArea: (b: Bounds, categories: Category[]) => void
   filter: 'all' | Category | 'saved'
   setFilter: (f: Props['filter']) => void
+  /** Places open right now, as of the latest searches */
+  openIds: Set<string>
+  openOnly: boolean
+  setOpenOnly: (b: boolean) => void
   apiKey?: string
   showPhotos?: boolean
 }
@@ -550,6 +554,9 @@ export function MapView({
   loading,
   onSearchArea,
   filter,
+  openIds,
+  openOnly,
+  setOpenOnly,
   setFilter,
   apiKey,
   showPhotos,
@@ -570,8 +577,11 @@ export function MapView({
   const [savedOnly, setSavedOnly] = useState(false)
   const cat = filter === 'saved' ? 'all' : filter
   const shown = useMemo(
-    () => places.filter((p) => (cat === 'all' || p.category === cat) && (!savedOnly || savedIds.has(p.id))),
-    [places, cat, savedOnly, savedIds],
+    () =>
+      places.filter(
+        (p) => (cat === 'all' || p.category === cat) && (!savedOnly || savedIds.has(p.id)) && (!openOnly || openIds.has(p.id)),
+      ),
+    [places, cat, savedOnly, savedIds, openOnly, openIds],
   )
   // Skipped places leave the map; the Skipped chip shows only those, to put one back.
   const [showSkipped, setShowSkipped] = useState(false)
@@ -588,7 +598,7 @@ export function MapView({
   const cards = useMemo(() => {
     const left = shown.filter((p) => skippedIds.has(p.id) === showSkipped)
     if (left.length === 0) return left
-    const key = `${filter}|${savedOnly}|${showSkipped}|${shown.length}`
+    const key = `${filter}|${savedOnly}|${openOnly}|${showSkipped}|${shown.length}`
     if (anchor.current?.key !== key) {
       const nearMe = me && left.some((p) => distanceMeters(me, p.location) < 3000)
       anchor.current = { key, loc: (nearMe ? me : center.current) ?? me ?? left[0].location }
@@ -607,7 +617,7 @@ export function MapView({
     return out
     // `me` is read only when the starting point is chosen, so walking around does not reshuffle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, skippedIds, showSkipped, filter, savedOnly])
+  }, [shown, skippedIds, showSkipped, filter, savedOnly, openOnly])
   const selected = cards.find((p) => p.id === selectedId)
   const [flyTo, setFlyTo] = useState<{ loc: LatLng; n: number }>()
   const points = [...cards.map((p) => p.location), ...(me ? [me] : [])]
@@ -699,6 +709,9 @@ export function MapView({
             title="Only saved"
           >
             <Icon name="heart" size={15} filled={savedOnly} />
+          </button>
+          <button className={`chip ${openOnly ? 'on' : ''}`} onClick={() => setOpenOnly(!openOnly)} aria-pressed={openOnly} title="Only places open now">
+            Open
           </button>
           <button
             className="chip more-btn"
