@@ -1,4 +1,5 @@
 import type { LatLng, Place } from '../types'
+import { OpenStatus } from './OpenStatus'
 import { distanceMeters, formatDistance, walkMinutes } from '../geo'
 import { tabelogUrl } from '../links'
 import { Directions } from './Directions'
@@ -73,9 +74,7 @@ export function PlaceCard({
               {meta.map((m, i) => (
                 <span key={i}>{m}</span>
               ))}
-              {p.openNow !== undefined && (
-                <span className={p.openNow ? 'open' : 'closed'}>{p.openNow ? 'Open now' : 'Closed'}</span>
-              )}
+              <OpenStatus p={p} />
             </div>
           </div>
           {p.rating !== undefined && (

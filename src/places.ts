@@ -1,4 +1,5 @@
 import type { Category, LatLng, Place, Review } from './types'
+import { toHours } from './hours'
 import { bumpUsage, canUse, LimitError } from './usage'
 
 const BASE = 'https://places.googleapis.com/v1'
@@ -13,6 +14,8 @@ const FIELDS = [
   'places.priceLevel',
   'places.primaryTypeDisplayName',
   'places.currentOpeningHours.openNow',
+  // Same price tier as openNow; lets "Open at" check any day and time.
+  'places.regularOpeningHours.periods',
   'places.googleMapsUri',
   // These two move a search into Google's "Enterprise + Atmosphere" price tier.
   'places.editorialSummary',
@@ -43,6 +46,7 @@ interface ApiPlace {
   priceLevel?: string
   primaryTypeDisplayName?: { text: string }
   currentOpeningHours?: { openNow?: boolean }
+  regularOpeningHours?: { periods?: { open?: { day?: number; hour?: number; minute?: number }; close?: { day?: number; hour?: number; minute?: number } }[] }
   googleMapsUri?: string
   photos?: { name: string }[]
   editorialSummary?: { text?: string }
@@ -154,6 +158,7 @@ function toPlace(p: ApiPlace, category: Category): Place | null {
     priceLevel: p.priceLevel ? PRICE[p.priceLevel] : undefined,
     typeLabel: p.primaryTypeDisplayName?.text,
     openNow: p.currentOpeningHours?.openNow,
+    hours: toHours(p.regularOpeningHours?.periods),
     mapsUrl: p.googleMapsUri,
     photoName: p.photos?.[0]?.name,
     photoNames: p.photos?.slice(0, 10).map((x) => x.name),

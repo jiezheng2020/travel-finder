@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { OpenWhenContext } from './components/OpenStatus'
 import './App.css'
 import { AREAS, CITIES, cityOf } from './areas'
 import { EditSaved } from './components/EditSaved'
@@ -15,6 +16,8 @@ import { tabelogBrowseUrl } from './links'
 import { searchBounds, searchMore, searchPlaces, type Bounds, type MoreCursor } from './places'
 import { EMPTY_PLAN, PlanContext, toSharedList, tripDays, type Plan } from './plan'
 import { useStored } from './storage'
+import { isOpen, openPhrase, type OpenWhen } from './hours'
+import { OpenFilter } from './components/OpenFilter'
 import { useCloudSync } from './sync'
 import { CATEGORIES, type Category, type LatLng, type Place } from './types'
 
@@ -82,8 +85,8 @@ export default function App() {
   const [mapFilter, setMapFilter] = useState<'all' | Category | 'saved'>('all')
   const [savedFilter, setSavedFilter] = useState<'all' | Category>('all')
   const [savedCity, setSavedCity] = useState('all')
-  // One switch for the lists and the map. Not remembered between visits: opening hours change.
-  const [openOnly, setOpenOnly] = useState(false)
+  // One filter for the lists and the map: open now, or open at a day and time. Not remembered between visits.
+  const [openWhen, setOpenWhen] = useState<OpenWhen | null>(null)
   const [savedView, setSavedView] = useStored<'places' | 'plan'>('savedView', 'places')
   const [plan, setPlan] = useStored<Plan>('plan', EMPTY_PLAN)
   const [planning, setPlanning] = useState<Place | null>(null)
@@ -329,11 +332,11 @@ export default function App() {
   const category: Category | null = tab === 'food' || tab === 'cafe' || tab === 'shopping' ? tab : null
   const current = category ? results[category] : null
   // Places skipped on the map stay out of the lists too, on every new search.
-  // "Open now" hides places that are closed or whose hours Google doesn't know.
-  const passes = (p: Place) => !skippedIds.has(p.id) && (!openOnly || p.openNow === true)
+  // "Open" hides places that are closed then or whose hours Google doesn't know.
+  const passes = (p: Place) => !skippedIds.has(p.id) && (!openWhen || isOpen(p, openWhen))
   const listed = current ? current.places.filter(passes) : []
   const hiddenCount = current ? current.places.filter((p) => skippedIds.has(p.id)).length : 0
-  const closedCount = current && openOnly ? current.places.filter((p) => !skippedIds.has(p.id) && p.openNow !== true).length : 0
+  const closedCount = current && openWhen ? current.places.filter((p) => !skippedIds.has(p.id) && !isOpen(p, openWhen)).length : 0
   // The first results, then one group per "Show more".
   const groups = current
     ? [0, ...(current.cuts ?? [])]
@@ -383,6 +386,7 @@ export default function App() {
 
   return (
     <PlanContext.Provider value={planCtx}>
+    <OpenWhenContext.Provider value={openWhen}>
     <div className="app">
       <header className="top">
         <div>
@@ -440,9 +444,7 @@ export default function App() {
                     </button>
                   )}
                 </span>
-                <button className={`chip open-chip ${openOnly ? 'on' : ''}`} onClick={() => setOpenOnly(!openOnly)} aria-pressed={openOnly}>
-                  Open now
-                </button>
+                <OpenFilter value={openWhen} onChange={setOpenWhen} />
                 <select
                   value={sort}
                   onChange={(e) => {
@@ -465,9 +467,9 @@ export default function App() {
             {current?.places.length === 0 && <p className="empty">Nothing found. Try a wider radius.</p>}
             {current && closedCount > 0 && (
               <p className="hint closed-note">
-                {listed.length === 0 ? 'Nothing here is open right now. ' : ''}
+                {listed.length === 0 && openWhen ? `Nothing here is open ${openPhrase(openWhen)}. ` : ''}
                 {closedCount} closed or without hours {closedCount === 1 ? 'is' : 'are'} hidden.{' '}
-                <button className="link" onClick={() => setOpenOnly(false)}>
+                <button className="link" onClick={() => setOpenWhen(null)}>
                   Show all
                 </button>
               </p>
@@ -606,8 +608,8 @@ export default function App() {
           <MapView
             places={mapPlaces}
             openIds={openIds}
-            openOnly={openOnly}
-            setOpenOnly={setOpenOnly}
+            openWhen={openWhen}
+            setOpenWhen={setOpenWhen}
             savedIds={savedIds}
             seenIds={seenIds}
             skippedIds={skippedIds}
@@ -686,6 +688,7 @@ export default function App() {
       {editing && <EditSaved place={editing} onSave={upsertSaved} onClose={() => setEditing(null)} />}
       {planning && <AddToDay place={planning} plan={plan} setPlan={setPlan} onClose={() => setPlanning(null)} />}
     </div>
+    </OpenWhenContext.Provider>
     </PlanContext.Provider>
   )
 }

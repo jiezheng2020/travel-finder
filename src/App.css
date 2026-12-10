@@ -597,3 +597,8 @@ select.input {
 .map-filters { gap: 4px; }
 .map-filters .chip { padding: 6px 9px; font-size: 13px; }
 .map-filters .chip.more-btn, .map-filters .chip.saved-toggle { padding: 6px 8px; }
+/* Open at… sheet */
+.open-sheet .chips.wrap .chip { padding: 8px 13px; font-size: 14px; }
+.open-other { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.open-other input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); }
+.map-filters .chip { white-space: nowrap; flex-shrink: 0; }

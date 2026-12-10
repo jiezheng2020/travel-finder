@@ -19,6 +19,8 @@ export interface Place {
   priceLevel?: number // 0-4
   typeLabel?: string
   openNow?: boolean
+  /** Weekly opening hours: open, close, open, close… in minutes from Sunday 00:00 (see hours.ts) */
+  hours?: number[]
   mapsUrl?: string
   /** First photo only; kept for places saved before galleries existed */
   photoName?: string

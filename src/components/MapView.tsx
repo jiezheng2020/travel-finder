@@ -1,4 +1,7 @@
 /// <reference types="leaflet.markercluster" />
+import { OpenStatus } from './OpenStatus'
+import { isOpen, type OpenWhen } from '../hours'
+import { OpenFilter } from './OpenFilter'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -455,9 +458,7 @@ function Strip({
                 {meta.map((m, k) => (
                   <span key={k}>{m}</span>
                 ))}
-                {p.openNow !== undefined && (
-                  <span className={p.openNow ? 'open' : 'closed'}>{p.openNow ? 'Open' : 'Closed'}</span>
-                )}
+                <OpenStatus p={p} nowText="Open" />
               </div>
               <div className="strip-actions" onClick={(e) => e.stopPropagation()}>
                 {p.category !== 'shopping' && (
@@ -531,8 +532,8 @@ interface Props {
   setFilter: (f: Props['filter']) => void
   /** Places open right now, as of the latest searches */
   openIds: Set<string>
-  openOnly: boolean
-  setOpenOnly: (b: boolean) => void
+  openWhen: OpenWhen | null
+  setOpenWhen: (w: OpenWhen | null) => void
   apiKey?: string
   showPhotos?: boolean
 }
@@ -555,8 +556,8 @@ export function MapView({
   onSearchArea,
   filter,
   openIds,
-  openOnly,
-  setOpenOnly,
+  openWhen,
+  setOpenWhen,
   setFilter,
   apiKey,
   showPhotos,
@@ -579,9 +580,9 @@ export function MapView({
   const shown = useMemo(
     () =>
       places.filter(
-        (p) => (cat === 'all' || p.category === cat) && (!savedOnly || savedIds.has(p.id)) && (!openOnly || openIds.has(p.id)),
+        (p) => (cat === 'all' || p.category === cat) && (!savedOnly || savedIds.has(p.id)) && (!openWhen || isOpen(p, openWhen, openIds)),
       ),
-    [places, cat, savedOnly, savedIds, openOnly, openIds],
+    [places, cat, savedOnly, savedIds, openWhen, openIds],
   )
   // Skipped places leave the map; the Skipped chip shows only those, to put one back.
   const [showSkipped, setShowSkipped] = useState(false)
@@ -598,7 +599,7 @@ export function MapView({
   const cards = useMemo(() => {
     const left = shown.filter((p) => skippedIds.has(p.id) === showSkipped)
     if (left.length === 0) return left
-    const key = `${filter}|${savedOnly}|${openOnly}|${showSkipped}|${shown.length}`
+    const key = `${filter}|${savedOnly}|${JSON.stringify(openWhen)}|${showSkipped}|${shown.length}`
     if (anchor.current?.key !== key) {
       const nearMe = me && left.some((p) => distanceMeters(me, p.location) < 3000)
       anchor.current = { key, loc: (nearMe ? me : center.current) ?? me ?? left[0].location }
@@ -617,7 +618,7 @@ export function MapView({
     return out
     // `me` is read only when the starting point is chosen, so walking around does not reshuffle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, skippedIds, showSkipped, filter, savedOnly, openOnly])
+  }, [shown, skippedIds, showSkipped, filter, savedOnly, openWhen])
   const selected = cards.find((p) => p.id === selectedId)
   const [flyTo, setFlyTo] = useState<{ loc: LatLng; n: number }>()
   const points = [...cards.map((p) => p.location), ...(me ? [me] : [])]
@@ -710,9 +711,7 @@ export function MapView({
           >
             <Icon name="heart" size={15} filled={savedOnly} />
           </button>
-          <button className={`chip ${openOnly ? 'on' : ''}`} onClick={() => setOpenOnly(!openOnly)} aria-pressed={openOnly} title="Only places open now">
-            Open
-          </button>
+          <OpenFilter value={openWhen} onChange={setOpenWhen} className="chip" short />
           <button
             className="chip more-btn"
             onClick={() => {
