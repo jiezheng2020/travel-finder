@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Opening Tabelog…</title>
+    <style>
+      body { font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif; background: #f5efe4; color: #1c1917;
+        display: flex; min-height: 100vh; align-items: center; justify-content: center; margin: 0; text-align: center; padding: 24px; }
+      @media (prefers-color-scheme: dark) { body { background: #1c1917; color: #f5f5f4; } }
+      a { color: #b8301c; }
+    </style>
+  </head>
+  <body>
+    <div>
+      <p id="msg">Finding this restaurant on Tabelog…</p>
+      <p><a id="fallback" hidden>Search with Google instead</a></p>
+    </div>
+    <script>
+      // Tabelog's search matches restaurant names as written in Japanese, so we
+      // ask Google for the place's Japanese name and hand that to Tabelog's search.
+      (async function () {
+        var q = new URLSearchParams(location.search)
+        var id = q.get('id') || ''
+        var name = q.get('name') || ''
+        var google = 'https://www.google.com/search?q=' + encodeURIComponent(name + ' site:tabelog.com')
+        var fallback = document.getElementById('fallback')
+        fallback.href = google
+        // Region from the place's address. Without it Tabelog can read the first
+        // word of a name as a place somewhere else in Japan.
+        var pref = /^[a-z]+$/.test(q.get('pref') || '') ? q.get('pref') + '/' : ''
+        function tabelog(keyword) {
+          return 'https://tabelog.com/en/' + pref + 'rstLst/?vs=1&sk=' + encodeURIComponent(keyword) + '&sw=' + encodeURIComponent(keyword)
+        }
+        function clean(n) {
+          // Drop bracketed marketing text, which Tabelog names don't carry.
+          return n.replace(/[【（(\[][^】）)\]]*[】）)\]]/g, ' ').replace(/\s+/g, ' ').trim()
+        }
+        try {
+          var cache = JSON.parse(localStorage.getItem('jaNames') || '{}')
+          var ja = cache[id]
+          if (!ja) {
+            var key = JSON.parse(localStorage.getItem('apiKey') || '""')
+            if (!key || !id) throw new Error('no key')
+            try {
+              // Count this lookup toward the month's usage shown in Settings.
+              var month = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }).slice(0, 7)
+              var u = JSON.parse(localStorage.getItem('usageMonth') || 'null')
+              if (!u || u.month !== month) u = { month: month, base: {}, pending: {} }
+              u.pending = u.pending || {}
+              u.pending.lookup = (u.pending.lookup || 0) + 1
+              localStorage.setItem('usageMonth', JSON.stringify(u))
+            } catch (e) {}
+            var res = await fetch('https://places.googleapis.com/v1/places/' + encodeURIComponent(id) + '?languageCode=ja', {
+              headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'displayName' },
+            })
+            if (!res.ok) throw new Error('lookup failed')
+            ja = ((await res.json()).displayName || {}).text
+            if (!ja) throw new Error('no name')
+            cache[id] = ja
+            try { localStorage.setItem('jaNames', JSON.stringify(cache)) } catch (e) {}
+          }
+          location.replace(tabelog(clean(ja)))
+        } catch (e) {
+          if (name) location.replace(tabelog(name))
+          else {
+            document.getElementById('msg').textContent = 'Could not look this restaurant up.'
+            fallback.hidden = false
+          }
+        }
+      })()
+    </script>
+  </body>
+</html>
