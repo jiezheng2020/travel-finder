@@ -602,3 +602,8 @@ select.input {
 .open-other { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .open-other input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--text); }
 .map-filters .chip { white-space: nowrap; flex-shrink: 0; }
+/* The page never scrolls sideways; photo strips and chip rows still swipe on their own. */
+.main { overflow-x: hidden; overscroll-behavior-x: none; }
+.main .card, .main .list, .card-body, .card-head > * { min-width: 0; }
+.main .card { overflow-wrap: anywhere; }
+.main > *, .main .list > * { overflow-x: clip; overflow-clip-margin: 6px; }
