@@ -3,7 +3,6 @@ import { CITIES, cityOf } from '../areas'
 import {
   CITY_FIELDS,
   NotesContext,
-  VERDICT_LABEL,
   hasCityNote,
   hasNote,
   makeNote,
@@ -13,6 +12,7 @@ import {
   today,
   manualPlace,
   mapsSearchUrl,
+  verdictLabel,
   visitedCities,
   type CityNote,
   type CityNotes,
@@ -44,9 +44,9 @@ export function NoteText({ text }: { text: string }) {
   )
 }
 
-export function VerdictBadge({ v }: { v?: Verdict }) {
+export function VerdictBadge({ v, kind }: { v?: Verdict; kind?: 'stay' }) {
   if (!v) return null
-  return <span className={`verdict ${v}`}>{VERDICT_LABEL[v]}</span>
+  return <span className={`verdict ${v}`}>{verdictLabel(v, kind)}</span>
 }
 
 /** A place's note as shown on a card: verdict and text. */
@@ -54,7 +54,7 @@ export function NoteBox({ note, onClick }: { note?: PlaceNote; onClick?: () => v
   if (!hasNote(note)) return null
   return (
     <div className={`note ${onClick ? 'tappable' : ''}`} onClick={onClick}>
-      <VerdictBadge v={note!.verdict} />
+      <VerdictBadge v={note!.verdict} kind={note!.kind} />
       {note!.text && (
         <span className="note-text">
           <NoteText text={note!.text} />
@@ -87,6 +87,7 @@ export function NoteSheet({
   place,
   note,
   city,
+  kind,
   onSave,
   onClose,
 }: {
@@ -94,13 +95,15 @@ export function NoteSheet({
   note?: PlaceNote
   /** City page it was opened from */
   city?: string
+  kind?: 'stay'
   onSave: (id: string, n: PlaceNote | undefined) => void
   onClose: () => void
 }) {
   const [text, setText] = useState(note?.text ?? '')
   const [verdict, setVerdict] = useState<Verdict | undefined>(note?.verdict)
+  const stay = (kind ?? note?.kind) === 'stay'
   const save = () => {
-    onSave(place.id, makeNote(place, text, verdict, city ?? note?.city))
+    onSave(place.id, makeNote(place, text, verdict, city ?? note?.city, kind ?? note?.kind))
     onClose()
   }
   return (
@@ -112,7 +115,7 @@ export function NoteSheet({
       <div className="chips">
         {(['again', 'skip'] as const).map((v) => (
           <button key={v} className={`chip verdict-chip ${v} ${verdict === v ? 'on' : ''}`} onClick={() => setVerdict(verdict === v ? undefined : v)}>
-            {VERDICT_LABEL[v]}
+            {verdictLabel(v, stay ? 'stay' : undefined)}
           </button>
         ))}
       </div>
@@ -121,7 +124,9 @@ export function NoteSheet({
         rows={5}
         autoFocus={!note}
         placeholder={
-          place.category === 'shopping'
+          stay
+            ? 'e.g. 3 min to Namba station, small rooms, great breakfast, ask for a high floor'
+            : place.category === 'shopping'
             ? 'e.g. tax-free over ¥5,000, sizes run small'
             : 'e.g. get the tsukemen, cash only, queue was 40 min at noon'
         }
@@ -226,7 +231,7 @@ export function CityNoteCard({ city, note, onEdit }: { city: string; note?: City
 function NoteRow({ id, n, saved, city, onShowOnMap }: { id: string; n: PlaceNote; saved?: Place; city: string; onShowOnMap: (p: Place) => void }) {
   const ctx = useContext(NotesContext)
   const p = saved ?? placeFromNote(id, n)
-  const open = () => ctx?.openNote(p, city)
+  const open = () => ctx?.openNote(p, city, n.kind)
   return (
     <article className="note-row">
       <div className="note-row-head" onClick={open}>
@@ -330,6 +335,7 @@ export function CitiesView({
   const [adding, setAdding] = useState(false)
   const [newCity, setNewCity] = useState('')
   const [addPlace, setAddPlace] = useState(false)
+  const [stayName, setStayName] = useState<string | null>(null)
   const byId = new Map(saved.map((p) => [p.id, p]))
   const cities = visitedCities(cityNotes, notes)
   const entries = Object.entries(notes).filter(([, n]) => hasNote(n))
@@ -337,9 +343,16 @@ export function CitiesView({
   const order: Record<string, number> = { again: 0, undefined: 1, skip: 2 }
 
   if (city) {
-    const here = inCity(city).sort(
+    const sorted = inCity(city).sort(
       (a, b) => order[String(a[1].verdict)] - order[String(b[1].verdict)] || (b[1].at ?? '').localeCompare(a[1].at ?? ''),
     )
+    const here = sorted.filter(([, n]) => n.kind !== 'stay')
+    const stays = sorted.filter(([, n]) => n.kind === 'stay')
+    const addStay = () => {
+      if (!stayName?.trim()) return
+      ctx?.openNote(manualPlace(stayName), city, 'stay')
+      setStayName(null)
+    }
     return (
       <div className="notes-view">
         <button className="link back" onClick={() => setCity(null)}>
@@ -357,7 +370,34 @@ export function CitiesView({
           <NoteRow key={id} id={id} n={n} saved={byId.get(id)} city={city} onShowOnMap={onShowOnMap} />
         ))}
         {here.length === 0 && <p className="hint">Add the restaurants and spots that stood out, with a note on each.</p>}
-        {here.length === 0 && !hasCityNote(cityNotes[city]) && (
+        {stays.length > 0 && (
+          <div className="city-places-head">
+            <h3>Stays</h3>
+          </div>
+        )}
+        {stays.map(([id, n]) => (
+          <NoteRow key={id} id={id} n={n} saved={byId.get(id)} city={city} onShowOnMap={onShowOnMap} />
+        ))}
+        {stayName === null ? (
+          <button className="city-note empty" onClick={() => setStayName('')}>
+            <Icon name="plus" size={15} /> {stays.length ? 'Add another stay' : 'Add a stay: a hotel or BnB that stood out'}
+          </button>
+        ) : (
+          <div className="add-name">
+            <input
+              className="input"
+              autoFocus
+              placeholder="Hotel or BnB name"
+              value={stayName}
+              onChange={(e) => setStayName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && addStay()}
+            />
+            <button className="btn primary" disabled={!stayName.trim()} onClick={addStay}>
+              Next
+            </button>
+          </div>
+        )}
+        {sorted.length === 0 && !hasCityNote(cityNotes[city]) && (
           <button
             className="link"
             onClick={() => {
@@ -385,7 +425,9 @@ export function CitiesView({
   return (
     <div className="notes-view">
       {cities.map((c) => {
-        const here = inCity(c)
+        const all = inCity(c)
+        const here = all.filter(([, n]) => n.kind !== 'stay')
+        const stayCount = all.length - here.length
         const again = here.filter(([, n]) => n.verdict === 'again').length
         const cn = cityNotes[c]
         const preview = cn?.do ?? cn?.tips ?? cn?.dont
@@ -395,8 +437,9 @@ export function CitiesView({
               <b>{c}</b>
               <small>
                 {[
-                  here.length ? `${here.length} ${here.length === 1 ? 'place' : 'places'}` : 'No places yet',
+                  here.length ? `${here.length} ${here.length === 1 ? 'place' : 'places'}` : stayCount ? '' : 'No places yet',
                   again ? `${again} to go again` : '',
+                  stayCount ? `${stayCount} ${stayCount === 1 ? 'stay' : 'stays'}` : '',
                   hasCityNote(cn) ? 'notes' : '',
                 ]
                   .filter(Boolean)

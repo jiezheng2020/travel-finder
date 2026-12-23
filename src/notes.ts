@@ -5,6 +5,7 @@ import type { Category, LatLng, Place } from './types'
 /** Would you go back? Set in the note sheet, shown on cards and in the Notes view. */
 export type Verdict = 'again' | 'skip'
 export const VERDICT_LABEL: Record<Verdict, string> = { again: 'Go again', skip: 'Skip next time' }
+export const verdictLabel = (v: Verdict, kind?: 'stay') => (kind === 'stay' && v === 'again' ? 'Stay again' : VERDICT_LABEL[v])
 
 /**
  * Your note on a place. Kept apart from the saved list, so taking the heart off
@@ -23,6 +24,8 @@ export interface PlaceNote {
   address?: string
   /** City it was added under, for places outside the trip cities or typed in by name */
   city?: string
+  /** 'stay' for a hotel or BnB, listed under Stays on the city page */
+  kind?: 'stay'
 }
 
 /** What you learned about a city: what to do, what to avoid, and general tips. */
@@ -54,7 +57,13 @@ export const hasNote = (n?: PlaceNote) => !!n && (!!n.text || !!n.verdict)
 export const hasCityNote = (n?: CityNote) => !!n && (!!n.do || !!n.dont || !!n.tips)
 
 /** A note for `p`, or none when both the text and the verdict are empty. */
-export function makeNote(p: Place, text: string, verdict: Verdict | undefined, city?: string): PlaceNote | undefined {
+export function makeNote(
+  p: Place,
+  text: string,
+  verdict: Verdict | undefined,
+  city?: string,
+  kind?: 'stay',
+): PlaceNote | undefined {
   const t = text.trim()
   if (!t && !verdict) return undefined
   const n: PlaceNote = { at: today(), name: p.name, category: p.category }
@@ -63,6 +72,7 @@ export function makeNote(p: Place, text: string, verdict: Verdict | undefined, c
   if (verdict) n.verdict = verdict
   if (p.address) n.address = p.address
   if (city) n.city = city
+  if (kind) n.kind = kind
   return n
 }
 
@@ -105,8 +115,8 @@ export function visitedCities(cityNotes: CityNotes, notes: PlaceNotes): string[]
 export const NotesContext = createContext<{
   notes: PlaceNotes
   cityNotes: CityNotes
-  /** `city`: the city page it was opened from, kept with the note */
-  openNote: (p: Place, city?: string) => void
+  /** `city`: the city page it was opened from, kept with the note. `kind`: 'stay' for a hotel or BnB. */
+  openNote: (p: Place, city?: string, kind?: 'stay') => void
   openCity: (city: string) => void
 } | null>(null)
 

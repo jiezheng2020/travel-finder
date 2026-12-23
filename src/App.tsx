@@ -93,7 +93,7 @@ export default function App() {
   // Your notes on places and cities. Kept apart from Saved, so un-hearting a place keeps its note.
   const [notes, setNotes] = useStored<PlaceNotes>('notes', {})
   const [cityNotes, setCityNotes] = useStored<CityNotes>('cityNotes', {})
-  const [noting, setNoting] = useState<{ place: Place; city?: string } | null>(null)
+  const [noting, setNoting] = useState<{ place: Place; city?: string; kind?: 'stay' } | null>(null)
   const [cityNoting, setCityNoting] = useState<string | null>(null)
   const [plan, setPlan] = useStored<Plan>('plan', EMPTY_PLAN)
   const [planning, setPlanning] = useState<Place | null>(null)
@@ -150,7 +150,7 @@ export default function App() {
     setSaved((s) => s.map((p) => (p.note ? { ...p, note: undefined } : p)))
   }, [saved, setSaved, setNotes])
   const notesCtx = useMemo(
-    () => ({ notes, cityNotes, openNote: (place: Place, city?: string) => setNoting({ place, city }), openCity: (c: string) => setCityNoting(c) }),
+    () => ({ notes, cityNotes, openNote: (place: Place, city?: string, kind?: 'stay') => setNoting({ place, city, kind }), openCity: (c: string) => setCityNoting(c) }),
     [notes, cityNotes],
   )
   // A message belongs to the screen it came up on: leaving that screen clears it.
@@ -738,6 +738,7 @@ export default function App() {
           key={noting.place.id}
           place={noting.place}
           city={noting.city}
+          kind={noting.kind}
           note={notes[noting.place.id]}
           onSave={(id, n) =>
             setNotes((all) => {
