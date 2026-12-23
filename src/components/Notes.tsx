@@ -272,14 +272,13 @@ function NoteRow({ id, n, saved, city, onShowOnMap }: { id: string; n: PlaceNote
   const ctx = useContext(NotesContext)
   const p = saved ?? placeFromNote(id, n)
   const open = () => ctx?.openNote(p, city, n.kind)
-  const dot = n.kind === 'stay' ? 'stay' : (n.verdict ?? 'none')
   return (
     <div className="gb-row">
       {n.photos?.[0] && <NotePhotos ids={[n.photos[0]]} />}
       <div className="gb-main">
         <button className="gb-name" onClick={open}>
-          <span className={`gb-dot ${dot}`} />
           <b>{n.name}</b>
+          {n.verdict && <span className={`gb-tag ${n.verdict}`}>{VERDICT_LABEL[n.verdict]}</span>}
           {(n.photos?.length ?? 0) > 1 && <small>{n.photos!.length} photos</small>}
         </button>
         {n.text && (
@@ -394,12 +393,10 @@ export function CitiesView({
   const cities = visitedCities(cityNotes, notes)
   const entries = Object.entries(notes).filter(([, n]) => hasNote(n))
   const inCity = (c: string) => entries.filter(([, n]) => noteCity(n) === c)
-  const order: Record<string, number> = { again: 0, undefined: 1, skip: 2 }
 
   if (city) {
-    const sorted = inCity(city).sort(
-      (a, b) => order[String(a[1].verdict)] - order[String(b[1].verdict)] || (b[1].at ?? '').localeCompare(a[1].at ?? ''),
-    )
+    // Newest first; a Go again / Skip mark is shown on the row but doesn't group it.
+    const sorted = inCity(city).sort((a, b) => (b[1].at ?? '').localeCompare(a[1].at ?? ''))
     const here = sorted.filter(([, n]) => n.kind !== 'stay')
     const stays = sorted.filter(([, n]) => n.kind === 'stay')
     const addStay = () => {
@@ -407,11 +404,6 @@ export function CitiesView({
       ctx?.openNote(manualPlace(stayName), city, 'stay')
       setStayName(null)
     }
-    const groups: { key: string; label: string; items: typeof sorted }[] = [
-      { key: 'again', label: 'Go again', items: here.filter(([, n]) => n.verdict === 'again') },
-      { key: 'none', label: 'Noted', items: here.filter(([, n]) => !n.verdict) },
-      { key: 'skip', label: 'Skip next time', items: here.filter(([, n]) => n.verdict === 'skip') },
-    ]
     const cn = cityNotes[city]
     return (
       <div className="notes-view gb">
@@ -419,16 +411,14 @@ export function CitiesView({
           ‹ All cities
         </button>
         <h2 className="city-title">{city}</h2>
-        {groups
-          .filter((g) => g.items.length)
-          .map((g) => (
-            <section key={g.key} className="gb-section">
-              <h3 className={`gb-head ${g.key}`}>{g.label}</h3>
-              {g.items.map(([id, n]) => (
-                <NoteRow key={id} id={id} n={n} saved={byId.get(id)} city={city} onShowOnMap={onShowOnMap} />
-              ))}
-            </section>
-          ))}
+        {here.length > 0 && (
+          <section className="gb-section">
+            <h3 className="gb-head">Places</h3>
+            {here.map(([id, n]) => (
+              <NoteRow key={id} id={id} n={n} saved={byId.get(id)} city={city} onShowOnMap={onShowOnMap} />
+            ))}
+          </section>
+        )}
         {here.length === 0 && <p className="hint">Add the restaurants and spots that stood out, with a note on each.</p>}
         <button className="link gb-add" onClick={() => setAddPlace(true)}>
           + Add a place
