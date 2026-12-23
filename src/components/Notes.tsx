@@ -12,7 +12,8 @@ import {
   today,
   manualPlace,
   mapsSearchUrl,
-  verdictLabel,
+  shortHost,
+  VERDICT_LABEL,
   visitedCities,
   type CityNote,
   type CityNotes,
@@ -44,17 +45,17 @@ export function NoteText({ text }: { text: string }) {
   )
 }
 
-export function VerdictBadge({ v, kind }: { v?: Verdict; kind?: 'stay' }) {
+export function VerdictBadge({ v }: { v?: Verdict }) {
   if (!v) return null
-  return <span className={`verdict ${v}`}>{verdictLabel(v, kind)}</span>
+  return <span className={`verdict ${v}`}>{VERDICT_LABEL[v]}</span>
 }
 
 /** A place's note as shown on a card: verdict and text. */
 export function NoteBox({ note, onClick }: { note?: PlaceNote; onClick?: () => void }) {
-  if (!hasNote(note)) return null
+  if (!note?.text && !note?.verdict) return null
   return (
     <div className={`note ${onClick ? 'tappable' : ''}`} onClick={onClick}>
-      <VerdictBadge v={note!.verdict} kind={note!.kind} />
+      <VerdictBadge v={note!.verdict} />
       {note!.text && (
         <span className="note-text">
           <NoteText text={note!.text} />
@@ -102,8 +103,9 @@ export function NoteSheet({
   const [text, setText] = useState(note?.text ?? '')
   const [verdict, setVerdict] = useState<Verdict | undefined>(note?.verdict)
   const stay = (kind ?? note?.kind) === 'stay'
+  const [url, setUrl] = useState(note?.url ?? '')
   const save = () => {
-    onSave(place.id, makeNote(place, text, verdict, city ?? note?.city, kind ?? note?.kind))
+    onSave(place.id, makeNote(place, text, stay ? undefined : verdict, city ?? note?.city, kind ?? note?.kind, stay ? url : undefined))
     onClose()
   }
   return (
@@ -112,13 +114,16 @@ export function NoteSheet({
       hint={note?.at ? `Your note · last changed ${monthLabel(note.at)}` : 'Only you see this, unless you share with notes on.'}
       onClose={onClose}
     >
-      <div className="chips">
-        {(['again', 'skip'] as const).map((v) => (
-          <button key={v} className={`chip verdict-chip ${v} ${verdict === v ? 'on' : ''}`} onClick={() => setVerdict(verdict === v ? undefined : v)}>
-            {verdictLabel(v, stay ? 'stay' : undefined)}
-          </button>
-        ))}
-      </div>
+      {/* Stays are only ones worth going back to, so they get no verdict. */}
+      {!stay && (
+        <div className="chips">
+          {(['again', 'skip'] as const).map((v) => (
+            <button key={v} className={`chip verdict-chip ${v} ${verdict === v ? 'on' : ''}`} onClick={() => setVerdict(verdict === v ? undefined : v)}>
+              {VERDICT_LABEL[v]}
+            </button>
+          ))}
+        </div>
+      )}
       <textarea
         className="input"
         rows={5}
@@ -133,6 +138,19 @@ export function NoteSheet({
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
+      {stay && (
+        <label className="label city-field">
+          Link
+          <input
+            className="input"
+            type="url"
+            inputMode="url"
+            placeholder="Booking, Airbnb or hotel page"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+        </label>
+      )}
       <div className="row">
         {hasNote(note) && (
           <button
@@ -240,6 +258,11 @@ function NoteRow({ id, n, saved, city, onShowOnMap }: { id: string; n: PlaceNote
       </div>
       <NoteBox note={n} onClick={open} />
       <div className="note-row-actions">
+        {n.url && (
+          <a className="link" href={n.url} target="_blank" rel="noreferrer">
+            {shortHost(n.url)} ↗
+          </a>
+        )}
         {n.location ? (
           <Directions place={p} className="link" />
         ) : (

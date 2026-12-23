@@ -5,7 +5,6 @@ import type { Category, LatLng, Place } from './types'
 /** Would you go back? Set in the note sheet, shown on cards and in the Notes view. */
 export type Verdict = 'again' | 'skip'
 export const VERDICT_LABEL: Record<Verdict, string> = { again: 'Go again', skip: 'Skip next time' }
-export const verdictLabel = (v: Verdict, kind?: 'stay') => (kind === 'stay' && v === 'again' ? 'Stay again' : VERDICT_LABEL[v])
 
 /**
  * Your note on a place. Kept apart from the saved list, so taking the heart off
@@ -26,6 +25,8 @@ export interface PlaceNote {
   city?: string
   /** 'stay' for a hotel or BnB, listed under Stays on the city page */
   kind?: 'stay'
+  /** Link for a stay: booking page, Airbnb listing, hotel site */
+  url?: string
 }
 
 /** What you learned about a city: what to do, what to avoid, and general tips. */
@@ -53,7 +54,7 @@ export const today = () => {
 export const monthLabel = (at?: string) =>
   at ? new Date(at + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : ''
 
-export const hasNote = (n?: PlaceNote) => !!n && (!!n.text || !!n.verdict)
+export const hasNote = (n?: PlaceNote) => !!n && (!!n.text || !!n.verdict || n.kind === 'stay')
 export const hasCityNote = (n?: CityNote) => !!n && (!!n.do || !!n.dont || !!n.tips)
 
 /** A note for `p`, or none when both the text and the verdict are empty. */
@@ -63,9 +64,11 @@ export function makeNote(
   verdict: Verdict | undefined,
   city?: string,
   kind?: 'stay',
+  url?: string,
 ): PlaceNote | undefined {
   const t = text.trim()
-  if (!t && !verdict) return undefined
+  // A stay is kept even with no note: its name is the point.
+  if (!t && !verdict && kind !== 'stay') return undefined
   const n: PlaceNote = { at: today(), name: p.name, category: p.category }
   if (p.location) n.location = p.location
   if (t) n.text = t
@@ -73,6 +76,7 @@ export function makeNote(
   if (p.address) n.address = p.address
   if (city) n.city = city
   if (kind) n.kind = kind
+  if (url?.trim()) n.url = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`
   return n
 }
 
@@ -123,3 +127,12 @@ export const NotesContext = createContext<{
 /** A place's note as one line of text for a shared page: "Go again · get the tsukemen". */
 export const sharedNoteText = (n?: PlaceNote) =>
   n && hasNote(n) ? [n.verdict && VERDICT_LABEL[n.verdict], n.text].filter(Boolean).join(' · ') : undefined
+
+/** "airbnb.com" from a full link, for showing a link short. */
+export const shortHost = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
+}
