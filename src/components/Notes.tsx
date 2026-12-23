@@ -267,38 +267,47 @@ export function CityNoteCard({ city, note, onEdit }: { city: string; note?: City
   )
 }
 
-/** One standout place on a city page. */
+/** One place on a city page, guidebook style: thumbnail, dot, name, note, links. */
 function NoteRow({ id, n, saved, city, onShowOnMap }: { id: string; n: PlaceNote; saved?: Place; city: string; onShowOnMap: (p: Place) => void }) {
   const ctx = useContext(NotesContext)
   const p = saved ?? placeFromNote(id, n)
   const open = () => ctx?.openNote(p, city, n.kind)
+  const dot = n.kind === 'stay' ? 'stay' : (n.verdict ?? 'none')
   return (
-    <article className="note-row">
-      <div className="note-row-head" onClick={open}>
-        <b>{n.name}</b>
-        <small>{monthLabel(n.at)}</small>
+    <div className="gb-row">
+      {n.photos?.[0] && <NotePhotos ids={[n.photos[0]]} />}
+      <div className="gb-main">
+        <button className="gb-name" onClick={open}>
+          <span className={`gb-dot ${dot}`} />
+          <b>{n.name}</b>
+          {(n.photos?.length ?? 0) > 1 && <small>{n.photos!.length} photos</small>}
+        </button>
+        {n.text && (
+          <span className="gb-text note-text" onClick={open}>
+            <NoteText text={n.text} />
+          </span>
+        )}
+        <span className="gb-links">
+          {n.url && (
+            <a href={n.url} target="_blank" rel="noreferrer">
+              {shortHost(n.url)} ↗
+            </a>
+          )}
+          {n.location ? (
+            <Directions place={p} className="link" />
+          ) : (
+            <a href={mapsSearchUrl(n.name, city)} target="_blank" rel="noreferrer">
+              Maps ↗
+            </a>
+          )}
+          {saved && (
+            <button className="link" onClick={() => onShowOnMap(saved)}>
+              Map
+            </button>
+          )}
+        </span>
       </div>
-      <NoteBox note={n} onClick={open} />
-      <div className="note-row-actions">
-        {n.url && (
-          <a className="link" href={n.url} target="_blank" rel="noreferrer">
-            {shortHost(n.url)} ↗
-          </a>
-        )}
-        {n.location ? (
-          <Directions place={p} className="link" />
-        ) : (
-          <a className="link" href={mapsSearchUrl(n.name, city)} target="_blank" rel="noreferrer">
-            Find on Google Maps
-          </a>
-        )}
-        {saved && (
-          <button className="link" onClick={() => onShowOnMap(saved)}>
-            Map
-          </button>
-        )}
-      </div>
-    </article>
+    </div>
   )
 }
 
@@ -398,34 +407,43 @@ export function CitiesView({
       ctx?.openNote(manualPlace(stayName), city, 'stay')
       setStayName(null)
     }
+    const groups: { key: string; label: string; items: typeof sorted }[] = [
+      { key: 'again', label: 'Go again', items: here.filter(([, n]) => n.verdict === 'again') },
+      { key: 'none', label: 'Noted', items: here.filter(([, n]) => !n.verdict) },
+      { key: 'skip', label: 'Skip next time', items: here.filter(([, n]) => n.verdict === 'skip') },
+    ]
+    const cn = cityNotes[city]
     return (
-      <div className="notes-view">
+      <div className="notes-view gb">
         <button className="link back" onClick={() => setCity(null)}>
           ‹ All cities
         </button>
         <h2 className="city-title">{city}</h2>
-        <CityNoteCard city={city} note={cityNotes[city]} onEdit={() => ctx?.openCity(city)} />
-        <div className="city-places-head">
-          <h3>Standout places</h3>
-          <button className="btn small primary" onClick={() => setAddPlace(true)}>
-            <Icon name="plus" size={14} /> Add a place
-          </button>
-        </div>
-        {here.map(([id, n]) => (
-          <NoteRow key={id} id={id} n={n} saved={byId.get(id)} city={city} onShowOnMap={onShowOnMap} />
-        ))}
+        {groups
+          .filter((g) => g.items.length)
+          .map((g) => (
+            <section key={g.key} className="gb-section">
+              <h3 className={`gb-head ${g.key}`}>{g.label}</h3>
+              {g.items.map(([id, n]) => (
+                <NoteRow key={id} id={id} n={n} saved={byId.get(id)} city={city} onShowOnMap={onShowOnMap} />
+              ))}
+            </section>
+          ))}
         {here.length === 0 && <p className="hint">Add the restaurants and spots that stood out, with a note on each.</p>}
+        <button className="link gb-add" onClick={() => setAddPlace(true)}>
+          + Add a place
+        </button>
         {stays.length > 0 && (
-          <div className="city-places-head">
-            <h3>Stays</h3>
-          </div>
+          <section className="gb-section">
+            <h3 className="gb-head stay">Stays</h3>
+            {stays.map(([id, n]) => (
+              <NoteRow key={id} id={id} n={n} saved={byId.get(id)} city={city} onShowOnMap={onShowOnMap} />
+            ))}
+          </section>
         )}
-        {stays.map(([id, n]) => (
-          <NoteRow key={id} id={id} n={n} saved={byId.get(id)} city={city} onShowOnMap={onShowOnMap} />
-        ))}
         {stayName === null ? (
-          <button className="city-note empty" onClick={() => setStayName('')}>
-            <Icon name="plus" size={15} /> {stays.length ? 'Add another stay' : 'Add a stay: a hotel or BnB that stood out'}
+          <button className="link gb-add" onClick={() => setStayName('')}>
+            + {stays.length ? 'Add another stay' : 'Add a stay: a hotel or BnB that stood out'}
           </button>
         ) : (
           <div className="add-name">
@@ -442,9 +460,39 @@ export function CitiesView({
             </button>
           </div>
         )}
-        {sorted.length === 0 && !hasCityNote(cityNotes[city]) && (
+        <section className="gb-section">
+          <h3 className="gb-head tips">Do · Don't · Tips</h3>
+          {hasCityNote(cn) ? (
+            <button className="gb-tips" onClick={() => ctx?.openCity(city)}>
+              {cn!.do && (
+                <span className="gb-tip do">
+                  <i>✓</i>
+                  <span className="note-text">{cn!.do}</span>
+                </span>
+              )}
+              {cn!.dont && (
+                <span className="gb-tip dont">
+                  <i>✕</i>
+                  <span className="note-text">{cn!.dont}</span>
+                </span>
+              )}
+              {cn!.tips && (
+                <span className="gb-tip">
+                  <i>·</i>
+                  <span className="note-text">{cn!.tips}</span>
+                </span>
+              )}
+              <small className="link">Edit</small>
+            </button>
+          ) : (
+            <button className="link gb-add" onClick={() => ctx?.openCity(city)}>
+              + Add what to do and not do in {city}
+            </button>
+          )}
+        </section>
+        {sorted.length === 0 && !hasCityNote(cn) && (
           <button
-            className="link"
+            className="link gb-remove"
             onClick={() => {
               onRemoveCity(city)
               setCity(null)
@@ -468,16 +516,16 @@ export function CitiesView({
     setCity(name)
   }
   return (
-    <div className="notes-view">
+    <div className="notes-view gb">
       {cities.map((c) => {
         const all = inCity(c)
         const here = all.filter(([, n]) => n.kind !== 'stay')
         const stayCount = all.length - here.length
         const again = here.filter(([, n]) => n.verdict === 'again').length
         const cn = cityNotes[c]
-        const preview = cn?.do ?? cn?.tips ?? cn?.dont
+        const preview = cn?.do ? `Do: ${cn.do}` : cn?.tips ? `Tip: ${cn.tips}` : cn?.dont ? `Don't: ${cn.dont}` : ''
         return (
-          <button key={c} className="city-row" onClick={() => setCity(c)}>
+          <button key={c} className="city-row gb-city" onClick={() => setCity(c)}>
             {cn?.cover && <NotePhotos ids={[cn.cover]} size="cover" />}
             <span className="city-row-main">
               <b>{c}</b>
@@ -486,7 +534,6 @@ export function CitiesView({
                   here.length ? `${here.length} ${here.length === 1 ? 'place' : 'places'}` : stayCount ? '' : 'No places yet',
                   again ? `${again} to go again` : '',
                   stayCount ? `${stayCount} ${stayCount === 1 ? 'stay' : 'stays'}` : '',
-                  hasCityNote(cn) ? 'notes' : '',
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -526,8 +573,8 @@ export function CitiesView({
           )}
         </div>
       ) : (
-        <button className="city-note empty" onClick={() => setAdding(true)}>
-          <Icon name="plus" size={15} /> Add a city
+        <button className="link gb-add" onClick={() => setAdding(true)}>
+          + Add a city
         </button>
       )}
     </div>

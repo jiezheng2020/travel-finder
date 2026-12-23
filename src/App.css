@@ -680,3 +680,39 @@ select.input {
 .photo-remove { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: #1f1a17cc; color: #fffdf8; font-size: 15px; line-height: 1; padding: 0; cursor: pointer; }
 .photo-picker { display: flex; flex-direction: column; gap: 6px; }
 .note-photos.cover .note-photo { width: 72px; height: 72px; }
+
+/* Cities, guidebook look (design C) */
+.notes-view.gb { gap: 0; }
+.gb .city-title { margin: 2px 0 6px; }
+.gb-city { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 14px 0; }
+.gb-city .note-photos.cover .note-photo { width: 52px; height: 52px; }
+.gb-city .city-row-preview { color: var(--soft); white-space: normal; }
+.gb-add { align-self: flex-start; padding: 12px 0; font-size: 14px; }
+.gb .add-name, .gb .add-city { margin: 6px 0; }
+.gb-section { display: flex; flex-direction: column; margin-top: 12px; }
+.gb-head { margin: 0 0 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.gb-head.again { color: var(--green); }
+.gb-head.skip { color: #6b625b; }
+.gb-head.stay { color: var(--navy); }
+.gb-row { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); align-items: flex-start; }
+.gb-row .note-photos { flex: none; }
+.gb-row .note-photo { width: 48px; height: 48px; border-radius: 3px; }
+.gb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gb-name { display: flex; align-items: center; gap: 7px; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.gb-name b { font-size: 15px; line-height: 20px; }
+.gb-name small { color: var(--muted); font-size: 12px; }
+.gb-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.gb-dot.again { background: var(--green); }
+.gb-dot.skip { background: #6b625b; }
+.gb-dot.stay { background: var(--navy); }
+.gb-dot.none { background: none; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.gb-text { font-size: 13px; line-height: 18px; color: var(--soft); cursor: pointer; }
+.gb-links { display: flex; gap: 14px; font-size: 12px; }
+.gb-links a, .gb-links .link { color: var(--accent); padding: 0; font-size: 12px; text-decoration: none; }
+.gb-tips { display: flex; flex-direction: column; gap: 4px; background: none; border: 0; padding: 4px 0; font: inherit; color: var(--soft); text-align: left; cursor: pointer; font-size: 14px; line-height: 19px; }
+.gb-tip { display: flex; gap: 8px; }
+.gb-tip i { font-style: normal; width: 12px; flex: none; color: var(--muted); }
+.gb-tip.do i { color: var(--green); }
+.gb-tip.dont i { color: var(--red); }
+.gb-tips .link { align-self: flex-start; padding: 0; font-size: 12px; }
+.gb-remove { align-self: flex-start; margin-top: 14px; font-size: 13px; }
