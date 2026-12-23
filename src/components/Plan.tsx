@@ -29,10 +29,12 @@ import { photoPublicUrl } from '../places'
 import { bumpUsage, canUse } from '../usage'
 import { Photo, Thumb } from './Photo'
 import { japaneseName } from './Share'
+import { NoteBox, NoteButton } from './Notes'
+import { hasCityNote, NotesContext, type PlaceNotes } from '../notes'
 
 type SetPlan = (f: (p: Plan) => Plan) => void
 
-function Sheet({ title, hint, onClose, children }: { title: string; hint?: string; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ title, hint, onClose, children }: { title: string; hint?: string; onClose: () => void; children: React.ReactNode }) {
   return createPortal(
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
@@ -162,13 +164,17 @@ export function ShareSheet({
 }: {
   title: string
   places: Place[]
-  make: (jaNames: Record<string, string>, photos: Record<string, string[]>) => SharedPlan
+  make: (jaNames: Record<string, string>, photos: Record<string, string[]>, notes?: PlaceNotes) => SharedPlan
   defaultPics: number
   apiKey?: string
   onClose: () => void
 }) {
   const [url, setUrl] = useState('')
   const [pics, setPics] = useState(defaultPics)
+  // Notes are private: they go in the link only when switched on here.
+  const [withNotes, setWithNotes] = useState(false)
+  const notesCtx = useContext(NotesContext)
+  const anyNotes = !!notesCtx && places.some((p) => notesCtx.notes[p.id])
   const photoCache = useRef<Record<string, string[]>>({})
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -201,14 +207,14 @@ export function ShareSheet({
           }),
         )
       const chosen = Object.fromEntries(Object.entries(photos).map(([id, list]) => [id, list.slice(0, pics)]))
-      const link = shareLink(await encodeShared(make(names, pics ? chosen : {})))
+      const link = shareLink(await encodeShared(make(names, pics ? chosen : {}, withNotes ? notesCtx?.notes : undefined)))
       if (!off) setUrl(link)
     })()
     return () => {
       off = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pics])
+  }, [pics, withNotes])
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url)
@@ -245,6 +251,20 @@ export function ShareSheet({
         ))}
       </div>
       <p className="hint">More pictures make a longer link. If an app won't send it, pick fewer.</p>
+      {anyNotes && (
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={withNotes}
+            onChange={(e) => {
+              setUrl('')
+              setCopied(false)
+              setWithNotes(e.target.checked)
+            }}
+          />
+          Include my notes
+        </label>
+      )}
     </Sheet>
   )
 }
@@ -261,6 +281,7 @@ interface Props {
 export function PlanView({ plan, setPlan, saved, onShowOnMap, apiKey }: Props) {
   const days = tripDays(plan)
   const byId = new Map(saved.map((p) => [p.id, p]))
+  const notesCtx = useContext(NotesContext)
   const [editDates, setEditDates] = useState(false)
   const [picking, setPicking] = useState<{ date: string; slot: Slot } | null>(null)
   const [pickAll, setPickAll] = useState(false)
@@ -326,6 +347,11 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap, apiKey }: Props) {
                 <Icon name="share" size={15} />
               </button>
             </header>
+            {day.city && notesCtx && hasCityNote(notesCtx.cityNotes[day.city]) && (
+              <button className="link day-note" onClick={() => notesCtx.openCity(day.city!)}>
+                Your {day.city} notes ›
+              </button>
+            )}
             {SLOTS.map((slot) => {
               const here = items.filter((i) => slotOf(i.slot) === slot)
               return (
@@ -413,8 +439,9 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap, apiKey }: Props) {
               <Photo key={openItem.id} placeId={openItem.id} photoNames={openItem.photoNames ?? [openItem.photoName!]} apiKey={apiKey} auto />
             </div>
           )}
-          {openItem.note && <div className="note">{openItem.note}</div>}
+          <NoteBox note={notesCtx?.notes[openItem.id]} onClick={notesCtx ? () => notesCtx.openNote(openItem) : undefined} />
           <div className="actions">
+            <NoteButton place={openItem} className="btn with-icon" withLabel />
             <a className="btn tabelog" href={tabelogUrl(openItem)} target="_blank" rel="noreferrer">
               Tabelog
             </a>
@@ -479,7 +506,7 @@ export function PlanView({ plan, setPlan, saved, onShowOnMap, apiKey }: Props) {
         <ShareSheet
           title={`Japan plan: ${sharing.title}`}
           places={saved.filter((p) => sharing.dates.some((d) => plan.days[d]?.items.some((i) => i.id === p.id)))}
-          make={(names, photos) => toShared(plan, sharing.dates, saved, names, photos)}
+          make={(names, photos, notes) => toShared(plan, sharing.dates, saved, names, photos, notes)}
           // A whole trip with several pictures per place makes a very long link, so it starts at one each.
           defaultPics={sharing.dates.length > 1 ? 1 : 3}
           apiKey={apiKey}

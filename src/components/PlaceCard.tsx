@@ -8,6 +8,9 @@ import { Share } from './Share'
 import { Icon } from './Icon'
 import { Photo } from './Photo'
 import { PlanButton } from './Plan'
+import { NoteBox, NoteButton } from './Notes'
+import { useContext } from 'react'
+import { NotesContext } from '../notes'
 
 interface Props {
   place: Place
@@ -31,11 +34,13 @@ export function PlaceCard({
   onShowOnMap,
   onEditNote,
 }: Props) {
+  const notes = useContext(NotesContext)
   const dist = origin ? distanceMeters(origin, p.location) : undefined
   const photos = p.photoNames ?? (p.photoName ? [p.photoName] : [])
   const fav = (
     <div className="card-tools">
       <Share place={p} className="fav share" iconOnly />
+      <NoteButton place={p} />
       <PlanButton place={p} />
       <button
       className={`fav ${saved ? 'on' : ''}`}
@@ -92,7 +97,7 @@ export function PlaceCard({
           </blockquote>
         )}
         <div className="address">{p.address}</div>
-        {p.note && <div className="note">{p.note}</div>}
+        <NoteBox note={notes?.notes[p.id]} onClick={notes ? () => notes.openNote(p) : undefined} />
         <div className="actions">
           {p.category !== 'shopping' && (
             <a className="btn tabelog" href={tabelogUrl(p)} target="_blank" rel="noreferrer">
@@ -106,9 +111,9 @@ export function PlaceCard({
               Map
             </button>
           )}
-          {onEditNote && saved && (
+          {onEditNote && saved && p.category !== 'shopping' && (
             <button className="btn" onClick={() => onEditNote(p)}>
-              Edit
+              {p.tabelogUrl ? 'Edit link' : 'Link Tabelog'}
             </button>
           )}
         </div>

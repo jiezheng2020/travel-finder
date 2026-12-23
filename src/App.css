@@ -607,3 +607,46 @@ select.input {
 .main .card, .main .list, .card-body, .card-head > * { min-width: 0; }
 .main .card { overflow-wrap: anywhere; }
 .main > *, .main .list > * { overflow-x: clip; overflow-clip-margin: 6px; }
+
+/* Notes */
+.saved-view { grid-template-columns: repeat(3, 1fr); }
+.fav.note-btn.on { color: var(--accent); border-color: var(--accent); }
+.note { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.note.tappable { cursor: pointer; }
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 18px; }
+.note a, .city-note a { color: var(--accent); }
+.verdict {
+  display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  border-radius: 3px; padding: 2px 6px; line-height: 14px;
+}
+.verdict.again { background: var(--green); color: #fffdf8; }
+.verdict.skip { background: #6b625b; color: #fffdf8; }
+.chip.verdict-chip.again.on { background: var(--green); border-color: var(--green); color: #fffdf8; }
+.chip.verdict-chip.skip.on { background: #6b625b; border-color: #6b625b; color: #fffdf8; }
+.btn.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+.btn.with-icon.on { color: var(--accent); border-color: var(--accent); }
+.city-note {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; cursor: pointer; text-align: left; font: inherit; color: inherit;
+}
+.city-note.empty { flex-direction: row; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; border-style: dashed; background: none; width: 100%; }
+.city-note-head { display: flex; align-items: baseline; gap: 8px; }
+.city-note-head b { font-family: var(--serif); font-size: 16px; }
+.city-note-head small { flex: 1; color: var(--muted); font-size: 12px; }
+.city-note-head .link { padding: 0; font-size: 13px; }
+.city-line { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.city-line-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.city-line.do .city-line-label { color: var(--green); }
+.city-line.dont .city-line-label { color: var(--red); }
+.city-field { display: flex; flex-direction: column; gap: 4px; }
+.notes-view { display: flex; flex-direction: column; gap: 12px; }
+.notes-city { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.notes-city h3 { margin: 0; font-family: var(--serif); font-weight: 700; font-size: 20px; }
+.notes-city .city-note { margin-bottom: 0; }
+.note-row { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.note-row-head { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.note-row-head b { flex: 1; min-width: 0; font-family: var(--serif); font-size: 16px; line-height: 20px; }
+.note-row-head small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.note-row-actions { display: flex; align-items: center; gap: 14px; font-size: 13px; }
+.note-row-actions .link { padding: 0; }
+.day-note { align-self: flex-start; padding: 0; margin: -2px 0 4px; font-size: 13px; }

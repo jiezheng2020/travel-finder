@@ -1,6 +1,7 @@
 import { createContext } from 'react'
 import { tabelogEnglish, tabelogPref } from './links'
 import { CITIES, cityOf } from './areas'
+import { sharedNoteText, type PlaceNotes } from './notes'
 import type { Category, Place } from './types'
 
 /** Meals of the day, plus `alt` for the day's list of alternatives. */
@@ -138,7 +139,12 @@ const PHOTO_HOST = 'https://lh3.googleusercontent.com/'
 export const sharedPhotos = (p: string | string[] | undefined) =>
   (p === undefined ? [] : Array.isArray(p) ? p : [p]).map((u) => (u.startsWith('http') ? u : PHOTO_HOST + u))
 
-function sharedItem(p: Place, jaNames: Record<string, string>, photos: Record<string, string[]>): SharedItem {
+function sharedItem(
+  p: Place,
+  jaNames: Record<string, string>,
+  photos: Record<string, string[]>,
+  notes?: PlaceNotes,
+): SharedItem {
   const item: SharedItem = { n: p.name, i: p.id }
   if (p.address) item.a = p.address
   if (p.category !== 'shopping') {
@@ -149,7 +155,9 @@ function sharedItem(p: Place, jaNames: Record<string, string>, photos: Record<st
       if (pref) item.r = pref
     }
   }
-  if (p.note) item.o = p.note
+  // Your notes go in the link only when you choose to include them.
+  const note = notes && sharedNoteText(notes[p.id])
+  if (note) item.o = note
   if (p.rating !== undefined) item.g = p.rating
   if (p.typeLabel) item.y = p.typeLabel
   const pics = photos[p.id]
@@ -163,6 +171,7 @@ export function toShared(
   saved: Place[],
   jaNames: Record<string, string>,
   photos: Record<string, string[]> = {},
+  notes?: PlaceNotes,
 ): SharedPlan {
   const byId = new Map(saved.map((p) => [p.id, p]))
   return {
@@ -172,7 +181,7 @@ export function toShared(
       const items = (day?.items ?? []).flatMap((it) => {
         const p = byId.get(it.id)
         if (!p) return []
-        const item = sharedItem(p, jaNames, photos)
+        const item = sharedItem(p, jaNames, photos, notes)
         item.s = slotOf(it.slot)
         if (it.reserved) item.b = it.time ?? ''
         return [item]
@@ -189,6 +198,7 @@ export function toSharedList(
   title: string,
   jaNames: Record<string, string>,
   photos: Record<string, string[]> = {},
+  notes?: PlaceNotes,
 ): SharedPlan {
   return {
     v: 1,
@@ -196,7 +206,7 @@ export function toSharedList(
     d: [...CITIES, 'Other'].flatMap((city) => {
       const items = places
         .filter((p) => cityOf(p.location) === city)
-        .map((p) => ({ ...sharedItem(p, jaNames, photos), k: p.category }))
+        .map((p) => ({ ...sharedItem(p, jaNames, photos, notes), k: p.category }))
       return items.length ? [{ label: city, items }] : []
     }),
   }

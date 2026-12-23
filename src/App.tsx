@@ -19,6 +19,8 @@ import { useStored } from './storage'
 import { isOpen, openPhrase, type OpenWhen } from './hours'
 import { OpenFilter } from './components/OpenFilter'
 import { useCloudSync } from './sync'
+import { CityNoteCard, CityNoteSheet, NoteSheet, NotesView } from './components/Notes'
+import { NotesContext, hasNote, makeNote, type CityNotes, type PlaceNotes } from './notes'
 import { CATEGORIES, type Category, type LatLng, type Place } from './types'
 
 type Tab = Category | 'saved' | 'map'
@@ -87,7 +89,12 @@ export default function App() {
   const [savedCity, setSavedCity] = useState('all')
   // One filter for the lists and the map: open now, or open at a day and time. Not remembered between visits.
   const [openWhen, setOpenWhen] = useState<OpenWhen | null>(null)
-  const [savedView, setSavedView] = useStored<'places' | 'plan'>('savedView', 'places')
+  const [savedView, setSavedView] = useStored<'places' | 'plan' | 'notes'>('savedView', 'places')
+  // Your notes on places and cities. Kept apart from Saved, so un-hearting a place keeps its note.
+  const [notes, setNotes] = useStored<PlaceNotes>('notes', {})
+  const [cityNotes, setCityNotes] = useStored<CityNotes>('cityNotes', {})
+  const [noting, setNoting] = useState<Place | null>(null)
+  const [cityNoting, setCityNoting] = useState<string | null>(null)
   const [plan, setPlan] = useStored<Plan>('plan', EMPTY_PLAN)
   const [planning, setPlanning] = useState<Place | null>(null)
   const [sharingList, setSharingList] = useState(false)
@@ -117,6 +124,10 @@ export default function App() {
     setSkipped,
     plan,
     setPlan,
+    notes,
+    setNotes,
+    cityNotes,
+    setCityNotes,
   })
 
   const [guest, setGuest] = useStored('guest', false)
@@ -128,6 +139,20 @@ export default function App() {
   }, [signedIn, setGuest])
 
   const savedIds = useMemo(() => new Set(saved.map((p) => p.id)), [saved])
+  // Notes used to live on the saved place itself; move any of those into the notes list.
+  useEffect(() => {
+    if (!saved.some((p) => p.note)) return
+    setNotes((n) => {
+      const out = { ...n }
+      for (const p of saved) if (p.note && !out[p.id]) out[p.id] = makeNote(p, p.note, undefined)!
+      return out
+    })
+    setSaved((s) => s.map((p) => (p.note ? { ...p, note: undefined } : p)))
+  }, [saved, setSaved, setNotes])
+  const notesCtx = useMemo(
+    () => ({ notes, cityNotes, openNote: (p: Place) => setNoting(p), openCity: (c: string) => setCityNoting(c) }),
+    [notes, cityNotes],
+  )
   // A message belongs to the screen it came up on: leaving that screen clears it.
   useEffect(() => setError(''), [tab])
   // A place put on a day is also saved, since the plan is made of saved places.
@@ -386,6 +411,7 @@ export default function App() {
 
   return (
     <PlanContext.Provider value={planCtx}>
+    <NotesContext.Provider value={notesCtx}>
     <OpenWhenContext.Provider value={openWhen}>
     <div className="app">
       <header className="top">
@@ -529,9 +555,14 @@ export default function App() {
               <button className={savedView === 'plan' ? 'on' : ''} onClick={() => setSavedView('plan')}>
                 Plan
               </button>
+              <button className={savedView === 'notes' ? 'on' : ''} onClick={() => setSavedView('notes')}>
+                Notes
+              </button>
             </div>
             {savedView === 'plan' ? (
               <PlanView plan={plan} setPlan={setPlan} saved={saved} onShowOnMap={showOnMap} apiKey={apiKey} />
+            ) : savedView === 'notes' ? (
+              <NotesView notes={notes} cityNotes={cityNotes} saved={saved} onEditCity={setCityNoting} onShowOnMap={showOnMap} />
             ) : (
               <>
             <div className="saved-bar">
@@ -559,6 +590,9 @@ export default function App() {
                   </button>
                 ))}
               </div>
+            )}
+            {(CITIES as readonly string[]).includes(cityFilter) && (
+              <CityNoteCard city={cityFilter} note={cityNotes[cityFilter]} onEdit={() => setCityNoting(cityFilter)} />
             )}
             {me === undefined && saved.length > 0 && (
               <button
@@ -679,16 +713,49 @@ export default function App() {
         <ShareSheet
           title={listTitle}
           places={savedShown}
-          make={(names, photos) => toSharedList(savedShown, listTitle, names, photos)}
+          make={(names, photos, n) => toSharedList(savedShown, listTitle, names, photos, n)}
           defaultPics={1}
           apiKey={apiKey}
           onClose={() => setSharingList(false)}
         />
       )}
       {editing && <EditSaved place={editing} onSave={upsertSaved} onClose={() => setEditing(null)} />}
+      {noting && (
+        <NoteSheet
+          key={noting.id}
+          place={noting}
+          note={notes[noting.id]}
+          onSave={(id, n) =>
+            setNotes((all) => {
+              const out = { ...all }
+              if (n && hasNote(n)) out[id] = n
+              else delete out[id]
+              return out
+            })
+          }
+          onClose={() => setNoting(null)}
+        />
+      )}
+      {cityNoting && (
+        <CityNoteSheet
+          key={cityNoting}
+          city={cityNoting}
+          note={cityNotes[cityNoting]}
+          onSave={(c, n) =>
+            setCityNotes((all) => {
+              const out = { ...all }
+              if (n) out[c] = n
+              else delete out[c]
+              return out
+            })
+          }
+          onClose={() => setCityNoting(null)}
+        />
+      )}
       {planning && <AddToDay place={planning} plan={plan} setPlan={setPlan} onClose={() => setPlanning(null)} />}
     </div>
     </OpenWhenContext.Provider>
+    </NotesContext.Provider>
     </PlanContext.Provider>
   )
 }

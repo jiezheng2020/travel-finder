@@ -21,6 +21,7 @@ import { Directions } from './Directions'
 import { Reviews } from './Reviews'
 import { Share } from './Share'
 import { PlanButton } from './Plan'
+import { NoteButton } from './Notes'
 import { Loader } from './Logo'
 
 const TOKYO: LatLng = { lat: 35.6812, lng: 139.7671 }
@@ -475,6 +476,7 @@ function Strip({
                   {seenIds.has(p.id) && !on && ' · viewed'}
                 </span>
                 <Share place={p} className="fav share" iconOnly />
+                <NoteButton place={p} />
                 <PlanButton place={p} />
                 <button
                   className="fav skip"
