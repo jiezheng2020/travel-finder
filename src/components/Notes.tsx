@@ -25,6 +25,7 @@ import type { Place } from '../types'
 import { Directions } from './Directions'
 import { Icon } from './Icon'
 import { Sheet } from './Plan'
+import { NotePhotos, PhotoPicker, dropPhotos } from './NotePhotos'
 
 /** Note text with web links made tappable. */
 export function NoteText({ text }: { text: string }) {
@@ -52,9 +53,10 @@ export function VerdictBadge({ v }: { v?: Verdict }) {
 
 /** A place's note as shown on a card: verdict and text. */
 export function NoteBox({ note, onClick }: { note?: PlaceNote; onClick?: () => void }) {
-  if (!note?.text && !note?.verdict) return null
+  if (!note?.text && !note?.verdict && !note?.photos?.length) return null
   return (
     <div className={`note ${onClick ? 'tappable' : ''}`} onClick={onClick}>
+      <NotePhotos ids={note.photos} />
       <VerdictBadge v={note!.verdict} />
       {note!.text && (
         <span className="note-text">
@@ -104,15 +106,24 @@ export function NoteSheet({
   const [verdict, setVerdict] = useState<Verdict | undefined>(note?.verdict)
   const stay = (kind ?? note?.kind) === 'stay'
   const [url, setUrl] = useState(note?.url ?? '')
+  const uid = useContext(NotesContext)?.uid
+  const [photos, setPhotos] = useState<string[]>(note?.photos ?? [])
+  const before = note?.photos ?? []
+  // Closing without saving drops photos added in this sheet; saving drops the ones removed.
+  const close = () => {
+    dropPhotos(photos.filter((id) => !before.includes(id)), uid)
+    onClose()
+  }
   const save = () => {
-    onSave(place.id, makeNote(place, text, stay ? undefined : verdict, city ?? note?.city, kind ?? note?.kind, stay ? url : undefined))
+    onSave(place.id, makeNote(place, text, stay ? undefined : verdict, city ?? note?.city, kind ?? note?.kind, stay ? url : undefined, photos))
+    dropPhotos(before.filter((id) => !photos.includes(id)), uid)
     onClose()
   }
   return (
     <Sheet
       title={place.name}
       hint={note?.at ? `Your note · last changed ${monthLabel(note.at)}` : 'Only you see this, unless you share with notes on.'}
-      onClose={onClose}
+      onClose={close}
     >
       {/* Stays are only ones worth going back to, so they get no verdict. */}
       {!stay && (
@@ -138,6 +149,7 @@ export function NoteSheet({
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
+      <PhotoPicker ids={photos} onChange={setPhotos} />
       {stay && (
         <label className="label city-field">
           Link
@@ -157,6 +169,7 @@ export function NoteSheet({
             className="btn"
             onClick={() => {
               onSave(place.id, undefined)
+              dropPhotos([...new Set([...before, ...photos])], uid)
               onClose()
             }}
           >
@@ -184,8 +197,15 @@ export function CityNoteSheet({
   onClose: () => void
 }) {
   const [draft, setDraft] = useState<CityNote>(note ?? {})
+  const uid = useContext(NotesContext)?.uid
+  const cover = draft.cover ? [draft.cover] : []
+  const close = () => {
+    if (draft.cover && draft.cover !== note?.cover) dropPhotos([draft.cover], uid)
+    onClose()
+  }
   return (
-    <Sheet title={`${city} notes`} hint="What to do and not do next time. Only you see this." onClose={onClose}>
+    <Sheet title={`${city} notes`} hint="What to do and not do next time. Only you see this." onClose={close}>
+      <PhotoPicker ids={cover} max={1} label="Cover photo" onChange={(ids) => setDraft((d) => ({ ...d, cover: ids[0] }))} />
       {CITY_FIELDS.map((f) => (
         <label key={f.key} className="label city-field">
           {f.label}
@@ -207,6 +227,8 @@ export function CityNoteSheet({
               const v = draft[f.key]?.trim()
               if (v) n[f.key] = v
             }
+            if (draft.cover) n.cover = draft.cover
+            if (note?.cover && note.cover !== draft.cover) dropPhotos([note.cover], uid)
             onSave(city, hasCityNote(n) ? n : undefined)
             onClose()
           }}
@@ -456,6 +478,7 @@ export function CitiesView({
         const preview = cn?.do ?? cn?.tips ?? cn?.dont
         return (
           <button key={c} className="city-row" onClick={() => setCity(c)}>
+            {cn?.cover && <NotePhotos ids={[cn.cover]} size="cover" />}
             <span className="city-row-main">
               <b>{c}</b>
               <small>

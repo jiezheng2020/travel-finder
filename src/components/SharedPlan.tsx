@@ -39,7 +39,7 @@ function allInMaps(items: SharedItem[]): string | undefined {
 const bigger = (u: string) => u.replace(/-w\d+(-h\d+)?$/, '-w1200')
 
 /** Full-screen pictures: swipe sideways, swipe down or tap × to close. */
-function Full({ urls, start, onClose }: { urls: string[]; start: number; onClose: () => void }) {
+export function Full({ urls, start, onClose }: { urls: string[]; start: number; onClose: () => void }) {
   const strip = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState(start)
   const touch = useRef<{ x: number; y: number }>(undefined)

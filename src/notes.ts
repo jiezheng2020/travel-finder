@@ -27,6 +27,8 @@ export interface PlaceNote {
   kind?: 'stay'
   /** Link for a stay: booking page, Airbnb listing, hotel site */
   url?: string
+  /** Your own photos, by id (see photos.ts) */
+  photos?: string[]
 }
 
 /** What you learned about a city: what to do, what to avoid, and general tips. */
@@ -35,6 +37,8 @@ export interface CityNote {
   dont?: string
   tips?: string
   at?: string
+  /** Your own photo for the city, by id (see photos.ts) */
+  cover?: string
 }
 export const CITY_FIELDS: { key: 'do' | 'dont' | 'tips'; label: string; placeholder: string }[] = [
   { key: 'do', label: 'Do / go', placeholder: 'e.g. Tsukiji outer market early, before 9am' },
@@ -54,8 +58,9 @@ export const today = () => {
 export const monthLabel = (at?: string) =>
   at ? new Date(at + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : ''
 
-export const hasNote = (n?: PlaceNote) => !!n && (!!n.text || !!n.verdict || n.kind === 'stay')
+export const hasNote = (n?: PlaceNote) => !!n && (!!n.text || !!n.verdict || n.kind === 'stay' || !!n.photos?.length)
 export const hasCityNote = (n?: CityNote) => !!n && (!!n.do || !!n.dont || !!n.tips)
+
 
 /** A note for `p`, or none when both the text and the verdict are empty. */
 export function makeNote(
@@ -65,10 +70,11 @@ export function makeNote(
   city?: string,
   kind?: 'stay',
   url?: string,
+  photos?: string[],
 ): PlaceNote | undefined {
   const t = text.trim()
   // A stay is kept even with no note: its name is the point.
-  if (!t && !verdict && kind !== 'stay') return undefined
+  if (!t && !verdict && kind !== 'stay' && !photos?.length) return undefined
   const n: PlaceNote = { at: today(), name: p.name, category: p.category }
   if (p.location) n.location = p.location
   if (t) n.text = t
@@ -76,6 +82,7 @@ export function makeNote(
   if (p.address) n.address = p.address
   if (city) n.city = city
   if (kind) n.kind = kind
+  if (photos?.length) n.photos = photos
   if (url?.trim()) n.url = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`
   return n
 }
@@ -122,6 +129,8 @@ export const NotesContext = createContext<{
   /** `city`: the city page it was opened from, kept with the note. `kind`: 'stay' for a hotel or BnB. */
   openNote: (p: Place, city?: string, kind?: 'stay') => void
   openCity: (city: string) => void
+  /** Signed-in account, for photos kept in the account */
+  uid?: string
 } | null>(null)
 
 /** A place's note as one line of text for a shared page: "Go again · get the tsukemen". */

@@ -150,8 +150,14 @@ export default function App() {
     setSaved((s) => s.map((p) => (p.note ? { ...p, note: undefined } : p)))
   }, [saved, setSaved, setNotes])
   const notesCtx = useMemo(
-    () => ({ notes, cityNotes, openNote: (place: Place, city?: string, kind?: 'stay') => setNoting({ place, city, kind }), openCity: (c: string) => setCityNoting(c) }),
-    [notes, cityNotes],
+    () => ({
+      notes,
+      cityNotes,
+      openNote: (place: Place, city?: string, kind?: 'stay') => setNoting({ place, city, kind }),
+      openCity: (c: string) => setCityNoting(c),
+      uid: cloud.user?.uid,
+    }),
+    [notes, cityNotes, cloud.user?.uid],
   )
   // A message belongs to the screen it came up on: leaving that screen clears it.
   useEffect(() => setError(''), [tab])

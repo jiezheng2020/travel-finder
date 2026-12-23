@@ -669,3 +669,14 @@ select.input {
 .add-name { display: flex; gap: 8px; }
 .add-name .input { flex: 1; min-width: 0; }
 .add-city { display: flex; flex-direction: column; gap: 10px; }
+
+/* Note photos */
+.note-photos { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+.note-photos::-webkit-scrollbar { display: none; }
+.note-photo { position: relative; flex: none; width: 64px; height: 64px; border-radius: 4px; overflow: hidden; background: var(--line); border: 0; padding: 0; cursor: pointer; }
+.note-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.note-photo.add { border: 1.5px dashed var(--muted); background: none; color: var(--muted); font-size: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; line-height: 1; }
+.note-photo.add small { font-size: 10px; margin-top: 3px; }
+.photo-remove { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: #1f1a17cc; color: #fffdf8; font-size: 15px; line-height: 1; padding: 0; cursor: pointer; }
+.photo-picker { display: flex; flex-direction: column; gap: 6px; }
+.note-photos.cover .note-photo { width: 72px; height: 72px; }

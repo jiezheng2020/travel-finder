@@ -55,6 +55,12 @@ async function load() {
   return { auth, store, authInst, db }
 }
 
+/** Firestore for code outside this file (your attached photos), once accounts are set up. */
+export const firestore = async () => {
+  const { store, db } = await fb()
+  return { store, db }
+}
+
 function friendly(e: unknown): string {
   const code = (e as { code?: string })?.code ?? ''
   const map: Record<string, string> = {
