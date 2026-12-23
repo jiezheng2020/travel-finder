@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { CITIES } from '../areas'
+import { CITIES, cityOf } from '../areas'
 import {
   CITY_FIELDS,
   NotesContext,
@@ -11,6 +11,9 @@ import {
   noteCity,
   placeFromNote,
   today,
+  manualPlace,
+  mapsSearchUrl,
+  visitedCities,
   type CityNote,
   type CityNotes,
   type PlaceNote,
@@ -83,18 +86,21 @@ export function NoteButton({ place, className = 'fav', withLabel }: { place: Pla
 export function NoteSheet({
   place,
   note,
+  city,
   onSave,
   onClose,
 }: {
   place: Place
   note?: PlaceNote
+  /** City page it was opened from */
+  city?: string
   onSave: (id: string, n: PlaceNote | undefined) => void
   onClose: () => void
 }) {
   const [text, setText] = useState(note?.text ?? '')
   const [verdict, setVerdict] = useState<Verdict | undefined>(note?.verdict)
   const save = () => {
-    onSave(place.id, makeNote(place, text, verdict))
+    onSave(place.id, makeNote(place, text, verdict, city ?? note?.city))
     onClose()
   }
   return (
@@ -216,74 +222,224 @@ export function CityNoteCard({ city, note, onEdit }: { city: string; note?: City
   )
 }
 
-/** Saved > Notes: every city note and place note, grouped by city. */
-export function NotesView({
+/** One standout place on a city page. */
+function NoteRow({ id, n, saved, city, onShowOnMap }: { id: string; n: PlaceNote; saved?: Place; city: string; onShowOnMap: (p: Place) => void }) {
+  const ctx = useContext(NotesContext)
+  const p = saved ?? placeFromNote(id, n)
+  const open = () => ctx?.openNote(p, city)
+  return (
+    <article className="note-row">
+      <div className="note-row-head" onClick={open}>
+        <b>{n.name}</b>
+        <small>{monthLabel(n.at)}</small>
+      </div>
+      <NoteBox note={n} onClick={open} />
+      <div className="note-row-actions">
+        {n.location ? (
+          <Directions place={p} className="link" />
+        ) : (
+          <a className="link" href={mapsSearchUrl(n.name, city)} target="_blank" rel="noreferrer">
+            Find on Google Maps
+          </a>
+        )}
+        {saved && (
+          <button className="link" onClick={() => onShowOnMap(saved)}>
+            Map
+          </button>
+        )}
+      </div>
+    </article>
+  )
+}
+
+/** Pick a saved place to write about, or type in the name of one. */
+function AddPlaceSheet({
+  city,
+  saved,
+  notes,
+  onClose,
+}: {
+  city: string
+  saved: Place[]
+  notes: PlaceNotes
+  onClose: () => void
+}) {
+  const ctx = useContext(NotesContext)
+  const [name, setName] = useState('')
+  const [showAll, setShowAll] = useState(false)
+  const unnoted = saved.filter((p) => !hasNote(notes[p.id]))
+  const here = unnoted.filter((p) => cityOf(p.location) === city)
+  const list = showAll || here.length === 0 ? unnoted : here
+  const pick = (p: Place) => {
+    onClose()
+    ctx?.openNote(p, city)
+  }
+  return (
+    <Sheet title={`Add a place in ${city}`} onClose={onClose}>
+      <label className="label">Type its name</label>
+      <div className="add-name">
+        <input
+          className="input"
+          placeholder="e.g. Ramen Nagi Golden Gai"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && name.trim() && pick(manualPlace(name))}
+        />
+        <button className="btn primary" disabled={!name.trim()} onClick={() => pick(manualPlace(name))}>
+          Next
+        </button>
+      </div>
+      {list.length > 0 && (
+        <>
+          <label className="label">Or pick one you saved{list === here ? ` in ${city}` : ''}</label>
+          {list.map((p) => (
+            <button key={p.id} className="plan-item pick" onClick={() => pick(p)}>
+              <b>{p.name}</b>
+              <small>{[p.typeLabel, p.rating?.toFixed(1), list === here ? '' : cityOf(p.location)].filter(Boolean).join(' · ')}</small>
+            </button>
+          ))}
+          {!showAll && list === here && here.length < unnoted.length && (
+            <button className="link" onClick={() => setShowAll(true)}>
+              Show saved places from every city
+            </button>
+          )}
+        </>
+      )}
+    </Sheet>
+  )
+}
+
+/** Saved > Cities: the cities you've been to. Tap one for its notes and standout places. */
+export function CitiesView({
   notes,
   cityNotes,
   saved,
-  onEditCity,
+  onAddCity,
+  onRemoveCity,
   onShowOnMap,
 }: {
   notes: PlaceNotes
   cityNotes: CityNotes
   saved: Place[]
-  onEditCity: (city: string) => void
+  onAddCity: (city: string) => void
+  onRemoveCity: (city: string) => void
   onShowOnMap: (p: Place) => void
 }) {
   const ctx = useContext(NotesContext)
-  const [filter, setFilter] = useState<'all' | Verdict>('all')
+  const [city, setCity] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [newCity, setNewCity] = useState('')
+  const [addPlace, setAddPlace] = useState(false)
   const byId = new Map(saved.map((p) => [p.id, p]))
-  const entries = Object.entries(notes)
-    .filter(([, n]) => hasNote(n) && (filter === 'all' || n.verdict === filter))
-    .sort((a, b) => (b[1].at ?? '').localeCompare(a[1].at ?? ''))
-  const cities = [...CITIES, 'Other'] as string[]
-  const total = Object.values(notes).filter(hasNote).length
+  const cities = visitedCities(cityNotes, notes)
+  const entries = Object.entries(notes).filter(([, n]) => hasNote(n))
+  const inCity = (c: string) => entries.filter(([, n]) => noteCity(n) === c)
+  const order: Record<string, number> = { again: 0, undefined: 1, skip: 2 }
+
+  if (city) {
+    const here = inCity(city).sort(
+      (a, b) => order[String(a[1].verdict)] - order[String(b[1].verdict)] || (b[1].at ?? '').localeCompare(a[1].at ?? ''),
+    )
+    return (
+      <div className="notes-view">
+        <button className="link back" onClick={() => setCity(null)}>
+          ‹ All cities
+        </button>
+        <h2 className="city-title">{city}</h2>
+        <CityNoteCard city={city} note={cityNotes[city]} onEdit={() => ctx?.openCity(city)} />
+        <div className="city-places-head">
+          <h3>Standout places</h3>
+          <button className="btn small primary" onClick={() => setAddPlace(true)}>
+            <Icon name="plus" size={14} /> Add a place
+          </button>
+        </div>
+        {here.map(([id, n]) => (
+          <NoteRow key={id} id={id} n={n} saved={byId.get(id)} city={city} onShowOnMap={onShowOnMap} />
+        ))}
+        {here.length === 0 && <p className="hint">Add the restaurants and spots that stood out, with a note on each.</p>}
+        {here.length === 0 && !hasCityNote(cityNotes[city]) && (
+          <button
+            className="link"
+            onClick={() => {
+              onRemoveCity(city)
+              setCity(null)
+            }}
+          >
+            Remove {city} from your cities
+          </button>
+        )}
+        {addPlace && <AddPlaceSheet city={city} saved={saved} notes={notes} onClose={() => setAddPlace(false)} />}
+      </div>
+    )
+  }
+
+  const suggestions = (CITIES as readonly string[]).filter((c) => !cities.includes(c))
+  const add = (c: string) => {
+    const name = c.trim()
+    if (!name) return
+    onAddCity(name)
+    setAdding(false)
+    setNewCity('')
+    setCity(name)
+  }
   return (
     <div className="notes-view">
-      {total > 0 && (
-        <div className="chips">
-          {(['all', 'again', 'skip'] as const).map((f) => (
-            <button key={f} className={`chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>
-              {f === 'all' ? 'All notes' : VERDICT_LABEL[f]}
-            </button>
-          ))}
-        </div>
-      )}
-      {cities.map((city) => {
-        const here = entries.filter(([, n]) => noteCity(n) === city)
-        if (city === 'Other' && here.length === 0) return null
+      {cities.map((c) => {
+        const here = inCity(c)
+        const again = here.filter(([, n]) => n.verdict === 'again').length
+        const cn = cityNotes[c]
+        const preview = cn?.do ?? cn?.tips ?? cn?.dont
         return (
-          <section key={city} className="notes-city">
-            <h3>{city}</h3>
-            {filter === 'all' && <CityNoteCard city={city} note={cityNotes[city]} onEdit={() => onEditCity(city)} />}
-            {here.map(([id, n]) => {
-              const p = byId.get(id) ?? placeFromNote(id, n)
-              return (
-                <article key={id} className="note-row">
-                  <div className="note-row-head" onClick={() => ctx?.openNote(p)}>
-                    <b>{n.name}</b>
-                    <small>{monthLabel(n.at)}</small>
-                  </div>
-                  <NoteBox note={n} onClick={() => ctx?.openNote(p)} />
-                  <div className="note-row-actions">
-                    <Directions place={p} className="link" />
-                    {byId.has(id) && (
-                      <button className="link" onClick={() => onShowOnMap(p)}>
-                        Map
-                      </button>
-                    )}
-                    {!byId.has(id) && <span className="hint">Not in Saved</span>}
-                  </div>
-                </article>
-              )
-            })}
-          </section>
+          <button key={c} className="city-row" onClick={() => setCity(c)}>
+            <span className="city-row-main">
+              <b>{c}</b>
+              <small>
+                {[
+                  here.length ? `${here.length} ${here.length === 1 ? 'place' : 'places'}` : 'No places yet',
+                  again ? `${again} to go again` : '',
+                  hasCityNote(cn) ? 'notes' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+              {preview && <span className="city-row-preview">{preview}</span>}
+            </span>
+            <span className="chev">›</span>
+          </button>
         )
       })}
-      {total === 0 && (
-        <p className="hint">
-          Tap the note button on any place to write what you thought of it, and whether you'd go again. Notes stay here even if you take the heart off.
-        </p>
+      {cities.length === 0 && (
+        <p className="hint">Add the cities you've been to. In each one you can keep what to do and not do, and the places that stood out.</p>
+      )}
+      {adding ? (
+        <div className="add-city">
+          <div className="add-name">
+            <input
+              className="input"
+              autoFocus
+              placeholder="City name, e.g. Kyoto"
+              value={newCity}
+              onChange={(e) => setNewCity(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && add(newCity)}
+            />
+            <button className="btn primary" disabled={!newCity.trim()} onClick={() => add(newCity)}>
+              Add
+            </button>
+          </div>
+          {suggestions.length > 0 && (
+            <div className="chips">
+              {suggestions.map((c) => (
+                <button key={c} className="chip" onClick={() => add(c)}>
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <button className="city-note empty" onClick={() => setAdding(true)}>
+          <Icon name="plus" size={15} /> Add a city
+        </button>
       )}
     </div>
   )

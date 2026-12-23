@@ -19,8 +19,8 @@ import { useStored } from './storage'
 import { isOpen, openPhrase, type OpenWhen } from './hours'
 import { OpenFilter } from './components/OpenFilter'
 import { useCloudSync } from './sync'
-import { CityNoteCard, CityNoteSheet, NoteSheet, NotesView } from './components/Notes'
-import { NotesContext, hasNote, makeNote, type CityNotes, type PlaceNotes } from './notes'
+import { CitiesView, CityNoteCard, CityNoteSheet, NoteSheet } from './components/Notes'
+import { NotesContext, hasNote, makeNote, today, type CityNotes, type PlaceNotes } from './notes'
 import { CATEGORIES, type Category, type LatLng, type Place } from './types'
 
 type Tab = Category | 'saved' | 'map'
@@ -93,7 +93,7 @@ export default function App() {
   // Your notes on places and cities. Kept apart from Saved, so un-hearting a place keeps its note.
   const [notes, setNotes] = useStored<PlaceNotes>('notes', {})
   const [cityNotes, setCityNotes] = useStored<CityNotes>('cityNotes', {})
-  const [noting, setNoting] = useState<Place | null>(null)
+  const [noting, setNoting] = useState<{ place: Place; city?: string } | null>(null)
   const [cityNoting, setCityNoting] = useState<string | null>(null)
   const [plan, setPlan] = useStored<Plan>('plan', EMPTY_PLAN)
   const [planning, setPlanning] = useState<Place | null>(null)
@@ -150,7 +150,7 @@ export default function App() {
     setSaved((s) => s.map((p) => (p.note ? { ...p, note: undefined } : p)))
   }, [saved, setSaved, setNotes])
   const notesCtx = useMemo(
-    () => ({ notes, cityNotes, openNote: (p: Place) => setNoting(p), openCity: (c: string) => setCityNoting(c) }),
+    () => ({ notes, cityNotes, openNote: (place: Place, city?: string) => setNoting({ place, city }), openCity: (c: string) => setCityNoting(c) }),
     [notes, cityNotes],
   )
   // A message belongs to the screen it came up on: leaving that screen clears it.
@@ -556,13 +556,26 @@ export default function App() {
                 Plan
               </button>
               <button className={savedView === 'notes' ? 'on' : ''} onClick={() => setSavedView('notes')}>
-                Notes
+                Cities
               </button>
             </div>
             {savedView === 'plan' ? (
               <PlanView plan={plan} setPlan={setPlan} saved={saved} onShowOnMap={showOnMap} apiKey={apiKey} />
             ) : savedView === 'notes' ? (
-              <NotesView notes={notes} cityNotes={cityNotes} saved={saved} onEditCity={setCityNoting} onShowOnMap={showOnMap} />
+              <CitiesView
+                notes={notes}
+                cityNotes={cityNotes}
+                saved={saved}
+                onAddCity={(c) => setCityNotes((all) => (all[c] ? all : { ...all, [c]: { at: today() } }))}
+                onRemoveCity={(c) =>
+                  setCityNotes((all) => {
+                    const out = { ...all }
+                    delete out[c]
+                    return out
+                  })
+                }
+                onShowOnMap={showOnMap}
+              />
             ) : (
               <>
             <div className="saved-bar">
@@ -722,9 +735,10 @@ export default function App() {
       {editing && <EditSaved place={editing} onSave={upsertSaved} onClose={() => setEditing(null)} />}
       {noting && (
         <NoteSheet
-          key={noting.id}
-          place={noting}
-          note={notes[noting.id]}
+          key={noting.place.id}
+          place={noting.place}
+          city={noting.city}
+          note={notes[noting.place.id]}
           onSave={(id, n) =>
             setNotes((all) => {
               const out = { ...all }
@@ -744,8 +758,8 @@ export default function App() {
           onSave={(c, n) =>
             setCityNotes((all) => {
               const out = { ...all }
-              if (n) out[c] = n
-              else delete out[c]
+              // An emptied note keeps the city in your list; Remove on its page takes it off.
+              out[c] = n ?? { at: today() }
               return out
             })
           }
