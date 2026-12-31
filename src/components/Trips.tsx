@@ -903,13 +903,22 @@ export function AddTripSheet({ link, trips, cityNotes, onAdd, onClose }: { link:
   const { cities, places } = mergeTrip(trips, link, today())
   const fresh = { ...newNotes(have?.countries, trip.countries ?? {}), ...newNotes(cityNotes, notes) }
   const names = Object.keys(fresh)
-  const gains = [cities && plural(cities, 'new city', 'new cities'), have && places.map((i) => i.name).join(', '), names.length && 'the takeaways below'].filter(Boolean).join(' and ')
+  const gains = [cities && plural(cities, 'new city', 'new cities'), (places.length || names.length) && 'the notes below'].filter(Boolean).join(' and ')
   return (
     <Sheet
       title={trip.title}
       hint={have ? (gains ? `Adds ${gains} to this trip. What you wrote stays as it is.` : 'You already have everything in this link.') : trip.stops.map((s) => s.city).join(', ')}
       onClose={onClose}
     >
+      {have &&
+        places.map((i) => (
+          <div key={i.id} className="know">
+            <b className="know-name">
+              {i.name} <TagBadge tag={i.tag} />
+            </b>
+            {i.note && <span className="note-text">{i.note}</span>}
+          </div>
+        ))}
       {names.map((name) => (
         <Takeaways key={name} name={name} note={fresh[name]} />
       ))}

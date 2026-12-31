@@ -264,7 +264,11 @@ const written = (all?: CityNotes): CityNotes =>
 export interface TripLink {
   trip: Trip
   notes: CityNotes
-  /** Places (by id) to add to cities you already have. Others are left alone, so one you deleted stays deleted. */
+  /**
+   * Places (by id) to add to cities you already have. One you have gets a note
+   * or review only where it has none, and an example is replaced. Others are
+   * left alone, so one you deleted stays deleted.
+   */
   add: string[]
 }
 
@@ -275,13 +279,14 @@ export async function decodeTrip(text: string): Promise<TripLink> {
   return { trip: { ...trip, countries: trip.countries && written(trip.countries) }, notes: written(data.notes), add: Array.isArray(data.add) ? data.add : [] }
 }
 
-/** The takeaways in `more` that `have` doesn't already say. */
+/** The takeaways in `more` that `have` doesn't already say, line by line. */
 export function newNotes(have: CityNotes | undefined, more: CityNotes): CityNotes {
-  const said = (name: string, k: 'do' | 'dont' | 'tips', t: string) => (have?.[name]?.[k] ?? '').includes(t)
+  const fresh = (name: string, k: 'do' | 'dont' | 'tips', t = '') => {
+    const said = (have?.[name]?.[k] ?? '').split('\n').map((l) => l.trim())
+    return t.split('\n').filter((l) => l.trim() && !said.includes(l.trim())).join('\n')
+  }
   return written(
-    Object.fromEntries(
-      Object.entries(more).map(([name, n]) => [name, Object.fromEntries((['do', 'dont', 'tips'] as const).filter((k) => n[k] && !said(name, k, n[k])).map((k) => [k, n[k]]))]),
-    ),
+    Object.fromEntries(Object.entries(more).map(([name, n]) => [name, { do: fresh(name, 'do', n.do), dont: fresh(name, 'dont', n.dont), tips: fresh(name, 'tips', n.tips) }])),
   )
 }
 
@@ -395,9 +400,16 @@ export function mergeTrip(all: Trips, { trip: t, add }: TripLink, at: string): {
   const cities = t.stops.filter((s) => !ids.has(s.id))
   const places: TripItem[] = []
   const stops = have.stops.map((s) => {
-    const more = t.stops.find((x) => x.id === s.id)?.items.filter((i) => add.includes(i.id) && !known.has(i.id)) ?? []
+    const sent = t.stops.find((x) => x.id === s.id)?.items.filter((i) => add.includes(i.id)) ?? []
+    const items = s.items.map((was) => {
+      const i = sent.find((x) => x.id === was.id)
+      if (!i || !((was.example && !i.example) || (i.note && !was.note) || (i.tag && !was.tag))) return was
+      places.push(i)
+      return was.example ? i : { ...was, note: was.note || i.note, tag: was.tag ?? i.tag }
+    })
+    const more = sent.filter((i) => !known.has(i.id))
     places.push(...more)
-    return more.length ? { ...s, items: [...s.items, ...more] } : s
+    return { ...s, items: [...items, ...more] }
   })
   const countries = t.countries ? mergeNotes(have.countries, t.countries, at) : have.countries
   return { trips: { ...all, [t.id]: { ...have, stops: sortStops([...stops, ...cities]), ...(countries ? { countries } : {}) } }, cities: cities.length, places }
