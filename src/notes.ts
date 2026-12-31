@@ -33,6 +33,8 @@ export interface PlaceNote {
 
 /** What you learned about a city: what to do, what to avoid, and general tips. */
 export interface CityNote {
+  points?: Point[]
+  /** Before topics there were pros, cons and tips; read with `pointsOf` and saved as points. */
   do?: string
   dont?: string
   tips?: string
@@ -40,11 +42,50 @@ export interface CityNote {
   /** Your own photo for the city, by id (see photos.ts) */
   cover?: string
 }
-export const CITY_FIELDS: { key: 'do' | 'dont' | 'tips'; label: string; placeholder: string }[] = [
-  { key: 'do', label: 'Pros', placeholder: 'e.g. Tsukiji outer market early, before 9am' },
-  { key: 'dont', label: 'Cons', placeholder: 'e.g. Takeshita St on a weekend afternoon' },
-  { key: 'tips', label: 'Tips', placeholder: 'e.g. Suica works on every train and at konbini' },
-]
+
+export const TOPICS = ['Apps', 'Stays', 'Food', 'Shopping', 'Areas', 'Transport', 'Planning', 'Other'] as const
+export type Topic = (typeof TOPICS)[number]
+/** One takeaway: worth it, one to avoid, or just good to know (no mark). */
+export interface Point {
+  topic: Topic
+  mark?: 'good' | 'bad'
+  text: string
+}
+
+export const TOPIC_HINT: Record<Topic, string> = {
+  Apps: 'e.g. Amap for maps, Meituan for food',
+  Food: 'e.g. book sushi counters a month ahead',
+  Stays: 'e.g. hotels near a station beat Airbnbs',
+  Areas: 'e.g. too crowded on weekend afternoons',
+  Shopping: 'e.g. bring your passport for tax free',
+  Transport: 'e.g. leave an hour for the airport train',
+  Planning: 'e.g. three nights is enough',
+  Other: 'e.g. carry some cash',
+}
+
+/** A point from outside the app, kept only if it is whole. */
+export function cleanPoint(p: unknown): Point | undefined {
+  const { topic, mark, text } = (p ?? {}) as Partial<Point>
+  if (typeof text !== 'string' || !text.trim()) return undefined
+  return {
+    topic: TOPICS.find((t) => t === topic) ?? 'Other',
+    ...(mark === 'good' || mark === 'bad' ? { mark } : {}),
+    text: text.trim(),
+  }
+}
+
+/** Every point in a note, older pros, cons and tips included. */
+export function pointsOf(n?: CityNote): Point[] {
+  const old = (text: string | undefined, mark?: 'good' | 'bad') =>
+    typeof text === 'string' ? text.split('\n').map((l) => cleanPoint({ topic: 'Other', mark, text: l })) : []
+  return [...(Array.isArray(n?.points) ? n.points.map(cleanPoint) : []), ...old(n?.do, 'good'), ...old(n?.dont, 'bad'), ...old(n?.tips)].filter((p) => !!p)
+}
+
+/** Points under their topics, in the order topics are listed. */
+export const byTopic = (n?: CityNote) => {
+  const all = pointsOf(n)
+  return TOPICS.map((topic) => ({ topic, points: all.filter((p) => p.topic === topic) })).filter((g) => g.points.length)
+}
 
 export type PlaceNotes = Record<string, PlaceNote>
 export type CityNotes = Record<string, CityNote>
@@ -59,7 +100,7 @@ export const monthLabel = (at?: string) =>
   at ? new Date(at + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : ''
 
 export const hasNote = (n?: PlaceNote) => !!n && (!!n.text || !!n.verdict || n.kind === 'stay' || !!n.photos?.length)
-export const hasCityNote = (n?: CityNote) => !!n && (!!n.do || !!n.dont || !!n.tips)
+export const hasCityNote = (n?: CityNote) => pointsOf(n).length > 0
 
 
 /** A note for `p`, or none when both the text and the verdict are empty. */

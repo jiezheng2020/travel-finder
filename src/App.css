@@ -634,11 +634,6 @@ select.input {
 .city-note-head b { font-family: var(--serif); font-size: 16px; }
 .city-note-head small { flex: 1; color: var(--muted); font-size: 12px; }
 .city-note-head .link { padding: 0; font-size: 13px; }
-.city-line { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
-.city-line-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.city-line.do .city-line-label { color: var(--green); }
-.city-line.dont .city-line-label { color: var(--red); }
-.city-field { display: flex; flex-direction: column; gap: 4px; }
 .notes-view { display: flex; flex-direction: column; gap: 12px; }
 .notes-city { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .notes-city h3 { margin: 0; font-family: var(--serif); font-weight: 700; font-size: 20px; }
@@ -778,7 +773,6 @@ select.input {
 .chip.with-icon { display: inline-flex; align-items: center; gap: 6px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .two > *, .two .input { min-width: 0; }
-.city-field .input { font-weight: 400; color: var(--text); }
 .btn.danger { border-color: var(--red); color: var(--red); margin-right: auto; }
 
 /* Trips: journal */
@@ -838,15 +832,13 @@ select.input {
 .moment-text a { color: inherit; }
 .story-open { margin-top: 6px; background: #fffdf826; color: inherit; border: 1px solid #fffdf880; border-radius: 4px; padding: 9px 14px; font: inherit; font-size: 13px; cursor: pointer; }
 
-/* Takeaways: pros, cons and tips for a city or country */
+/* Takeaways by topic, for a city or country */
 .know { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 0; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; color: var(--soft); text-align: left; cursor: pointer; }
 .know-name { font-size: 15px; color: var(--text); }
 .know-add { font-size: 14px; color: var(--accent); }
 .know.empty { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; }
-.know-line { display: grid; grid-template-columns: 44px 1fr; gap: 10px; font-size: 14px; line-height: 20px; }
+.know-line { display: grid; grid-template-columns: 66px 1fr; gap: 10px; font-size: 14px; line-height: 20px; }
 .know-line > b { font-size: 13px; color: var(--muted); }
-.know-line.do > b { color: var(--green); }
-.know-line.dont > b { color: var(--red); }
 .story-group { padding: 16px 16px 0; }
 .story-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 700 18px/24px var(--serif); }
 .story-group h3 svg { color: var(--accent); }
@@ -915,15 +907,29 @@ select.input {
 .op-item small .skip { color: var(--red); }
 .op-pic { position: relative; width: 44px; height: 44px; border-radius: 4px; overflow: hidden; }
 .op-tips { padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; line-height: 18px; color: var(--soft); display: grid; gap: 4px; }
-.op-tips p { margin: 0; display: grid; grid-template-columns: 34px 1fr; gap: 8px; }
-.op-tips .note-text { overflow-wrap: anywhere; }
-.op-tips b { color: var(--muted); font-weight: 600; }
-.op-tips b.do { color: var(--green); }
-.op-tips b.dont { color: var(--red); }
 .op-side .op-tips + .op-tips { margin-top: 10px; }
 .op-side .op-tips strong { font-size: 14px; color: var(--text); }
 .trip-add { align-self: flex-start; padding: 12px 0; font-size: 14px; }
 .know > .note-text { font-size: 14px; line-height: 20px; }
 .trip-links { display: flex; gap: 14px; font-size: 13px; }
 .trip-links a, .trip-links .link { color: var(--accent); padding: 0; font-size: 13px; text-decoration: none; }
-.note-lines { display: flex; flex-direction: column; gap: 6px; }
+.know-points { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.know-points .note-text { position: relative; padding-left: 19px; line-height: inherit; }
+.know-points i { position: absolute; left: 0; font-style: normal; font-weight: 700; font-size: 13px; color: var(--muted); }
+.know-points i.good { color: var(--green); }
+.know-points i.bad { color: var(--red); }
+.know-points i:empty { left: 3px; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
+.op-tips .know-line { grid-template-columns: 62px 1fr; gap: 6px; font-size: 13px; line-height: 18px; }
+.op-tips .know-points i:empty { top: 7px; }
+.point { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.point-top { display: flex; align-items: center; gap: 6px; }
+.point-top select { flex: 1; min-width: 0; }
+.point-mark { flex: none; padding: 8px 10px; }
+.point-mark.good.on { background: #2f6b3a; border-color: #2f6b3a; color: #fffdf8; }
+.point-mark.bad.on { background: #a3261a; border-color: #a3261a; color: #fffdf8; }
+.point-x { flex: none; padding: 8px 4px; background: none; border: 0; color: var(--muted); cursor: pointer; display: flex; }
+.city-field { display: flex; flex-direction: column; gap: 4px; }
+.city-field .input { font-weight: 400; color: var(--text); }
+.op-city .know-line { grid-template-columns: 1fr; gap: 2px; }
+.op-city .op-tips { gap: 8px; }
+.point textarea { field-sizing: content; min-height: 62px; }

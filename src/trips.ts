@@ -1,4 +1,4 @@
-import type { CityNote, CityNotes } from './notes'
+import { pointsOf, type CityNotes } from './notes'
 import type { LatLng } from './types'
 import { packLink, unpackLink } from './plan'
 
@@ -93,8 +93,8 @@ export interface Trip {
   id: string
   title: string
   stops: Stop[]
-  /** Pros, cons and tips for a whole country, by its name */
-  countries?: Record<string, CityNote>
+  /** Takeaways for a whole country, by its name */
+  countries?: CityNotes
 }
 export type Trips = Record<string, Trip>
 
@@ -252,12 +252,12 @@ function checked(data: { v?: number; trip?: Trip } | undefined): Trip {
   }
 }
 
-/** Takeaways from a link: only the written fields, and only as text. */
+/** Takeaways alone: no cover photo or date, and nothing that isn't a whole point. */
 const written = (all?: CityNotes): CityNotes =>
   Object.fromEntries(
     Object.entries(all ?? {})
-      .map(([name, n]) => [name, Object.fromEntries((['do', 'dont', 'tips'] as const).filter((k) => typeof n?.[k] === 'string' && n[k]).map((k) => [k, n[k]])) as CityNote] as const)
-      .filter(([, n]) => Object.keys(n).length),
+      .map(([name, n]) => [name, { points: pointsOf(n) }] as const)
+      .filter(([, n]) => n.points.length),
   )
 
 /** What a trip link brings: the trip, and takeaways for its cities. */
@@ -279,14 +279,15 @@ export async function decodeTrip(text: string): Promise<TripLink> {
   return { trip: { ...trip, countries: trip.countries && written(trip.countries) }, notes: written(data.notes), add: Array.isArray(data.add) ? data.add : [] }
 }
 
-/** The takeaways in `more` that `have` doesn't already say, line by line. */
+/** The takeaways in `more` that `have` doesn't already say. */
 export function newNotes(have: CityNotes | undefined, more: CityNotes): CityNotes {
-  const fresh = (name: string, k: 'do' | 'dont' | 'tips', t = '') => {
-    const said = (have?.[name]?.[k] ?? '').split('\n').map((l) => l.trim())
-    return t.split('\n').filter((l) => l.trim() && !said.includes(l.trim())).join('\n')
-  }
   return written(
-    Object.fromEntries(Object.entries(more).map(([name, n]) => [name, { do: fresh(name, 'do', n.do), dont: fresh(name, 'dont', n.dont), tips: fresh(name, 'tips', n.tips) }])),
+    Object.fromEntries(
+      Object.entries(more).map(([name, n]) => {
+        const said = new Set(pointsOf(have?.[name]).map((p) => p.text))
+        return [name, { points: pointsOf(n).filter((p) => !said.has(p.text)) }]
+      }),
+    ),
   )
 }
 
@@ -294,9 +295,8 @@ export function newNotes(have: CityNotes | undefined, more: CityNotes): CityNote
 export function mergeNotes(have: CityNotes | undefined, more: CityNotes, at: string): CityNotes {
   const out = { ...have }
   for (const [name, n] of Object.entries(newNotes(have, more))) {
-    const was: CityNote = { ...out[name], at }
-    for (const k of ['do', 'dont', 'tips'] as const) if (n[k]) was[k] = [was[k], n[k]].filter(Boolean).join('\n')
-    out[name] = was
+    const { do: _do, dont: _dont, tips: _tips, ...was } = out[name] ?? {}
+    out[name] = { ...was, at, points: [...pointsOf(out[name]), ...n.points!] }
   }
   return out
 }
@@ -311,9 +311,6 @@ export interface SharedTrip {
   /** Takeaways by city, when included */
   notes: CityNotes
 }
-
-const bare = ({ do: d, dont, tips }: CityNote): CityNote => ({ ...(d ? { do: d } : {}), ...(dont ? { dont } : {}), ...(tips ? { tips } : {}) })
-const bareAll = (all: CityNotes) => Object.fromEntries(Object.entries(all).map(([k, n]) => [k, bare(n)] as const).filter(([, n]) => Object.keys(n).length))
 
 /** Google photos to put in a shared trip: one per city and one per place. */
 export function sharePics(t: Trip): { key: string; name: string; area?: string }[] {
@@ -364,9 +361,9 @@ export function toSharedTrip(t: Trip, cityNotes: CityNotes, pics: Record<string,
             ...(withNotes ? { tag: i.tag, note: i.note } : {}),
           })),
       })),
-      ...(withNotes && t.countries ? { countries: bareAll(t.countries) } : {}),
+      ...(withNotes && t.countries ? { countries: written(t.countries) } : {}),
     },
-    notes: withNotes ? bareAll(Object.fromEntries(Object.entries(cityNotes).filter(([c]) => cities.has(c)))) : {},
+    notes: withNotes ? written(Object.fromEntries(Object.entries(cityNotes).filter(([c]) => cities.has(c)))) : {},
   }
 }
 
@@ -387,7 +384,7 @@ export async function decodeView(code: string): Promise<SharedTrip> {
   const trip = checked(data)
   return {
     trip: { ...trip, stops: trip.stops.map((s) => ({ ...s, pub: googlePic(s.pub), items: s.items.map((i) => ({ ...i, pub: googlePic(i.pub) })) })) },
-    notes: data.notes ?? {},
+    notes: written(data.notes),
   }
 }
 

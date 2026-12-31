@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { CITY_FIELDS, hasCityNote, type CityNote, type CityNotes } from '../notes'
+import { hasCityNote, type CityNote, type CityNotes } from '../notes'
 import { timeLabel } from '../plan'
 import { photoPublicUrl } from '../places'
 import { KINDS, MODE_LABEL, TAG_LABEL, countriesOf, dateRange, decodeView, duration, isEnd, picCaption, plural, sharePics, shortDate, sortItems, toSharedTrip, tripFacts, viewLink, VIEW_HASH, type SharedTrip as Data, type Trip } from '../trips'
@@ -7,7 +7,7 @@ import { bumpUsage, canUse } from '../usage'
 import { Icon } from './Icon'
 import { Backdrop, Journal, Story, cityPic, when, whenItem } from './Journal'
 import { Loader, Logo } from './Logo'
-import { Lines, Takeaways } from './Notes'
+import { Points, Takeaways } from './Notes'
 import { Sheet } from './Plan'
 import { LegIcon, RouteMap } from './RouteMap'
 import { KIND, LegRow, StopRow } from './Trips'
@@ -93,12 +93,7 @@ const Tips = ({ name, note }: { name?: string; note?: CityNote }) =>
   hasCityNote(note) ? (
     <div className="op-tips">
       {name && <strong>{name}</strong>}
-      {CITY_FIELDS.filter((f) => note![f.key]).map((f) => (
-        <p key={f.key}>
-          <b className={f.key}>{f.label}</b>
-          <Lines text={note![f.key]!} />
-        </p>
-      ))}
+      <Points note={note} />
     </div>
   ) : null
 

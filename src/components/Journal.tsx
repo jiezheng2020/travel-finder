@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CITY_FIELDS, hasCityNote, mapsSearchUrl, shortHost, type CityNotes } from '../notes'
+import { hasCityNote, mapsSearchUrl, shortHost, type CityNotes } from '../notes'
 import { timeLabel } from '../plan'
 import { photoUrl } from '../places'
 import { canUse } from '../usage'
@@ -9,7 +9,7 @@ import { Icon } from './Icon'
 import { usePhotos } from './NotePhotos'
 import { NoteText } from './Notes'
 import { markShown } from './Photo'
-import { Lines } from './Notes'
+import { Points } from './Notes'
 import { LegIcon } from './RouteMap'
 import { KIND, TagBadge } from './Trips'
 
@@ -260,15 +260,7 @@ export function Story({ trip, start, cityNotes, apiKey, onClose, onOpenStop }: O
                     <Icon name="note" size={18} />
                     Takeaways
                   </h3>
-                  {CITY_FIELDS.map(
-                    (f) =>
-                      cn![f.key] && (
-                        <p key={f.key} className={`know-line ${f.key}`}>
-                          <b>{f.label}</b>
-                          <Lines text={cn![f.key]!} />
-                        </p>
-                      ),
-                  )}
+                  <Points note={cn} />
                 </div>
               )}
               {next && (

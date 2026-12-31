@@ -1,14 +1,20 @@
 import { useContext, useState } from 'react'
 import {
-  CITY_FIELDS,
+  TOPICS,
+  TOPIC_HINT,
+  byTopic,
+  cleanPoint,
   NotesContext,
   hasCityNote,
   hasNote,
   makeNote,
+  pointsOf,
   monthLabel,
   today,
   VERDICT_LABEL,
   type CityNote,
+  type Point,
+  type Topic,
   type PlaceNote,
   type Verdict,
 } from '../notes'
@@ -36,13 +42,31 @@ export function NoteText({ text }: { text: string }) {
   )
 }
 
-/** A takeaway field: one line per point, set apart when there are several. */
-export const Lines = ({ text }: { text: string }) => (
-  <span className="note-text note-lines">
-    {text.split('\n').filter((l) => l.trim()).map((l, i) => (
-      <span key={i}>{l}</span>
+const MARK = { good: ['✓', 'Good'], bad: ['✕', 'Avoid'] } as const
+
+/** Takeaways under their topics. `links` makes web addresses tappable, where the text isn't inside a button. */
+export const Points = ({ note, links }: { note?: CityNote; links?: boolean }) => (
+  <>
+    {byTopic(note).map(({ topic, points }) => (
+      <span key={topic} className="know-line">
+        <b>{topic}</b>
+        <span className="know-points">
+          {points.map((p, i) => (
+            <span key={i} className="note-text">
+              {p.mark ? (
+                <i className={p.mark} role="img" aria-label={MARK[p.mark][1]}>
+                  {MARK[p.mark][0]}
+                </i>
+              ) : (
+                <i />
+              )}
+              {links ? <NoteText text={p.text} /> : p.text}
+            </span>
+          ))}
+        </span>
+      </span>
     ))}
-  </span>
+  </>
 )
 
 export function VerdictBadge({ v }: { v?: Verdict }) {
@@ -183,26 +207,15 @@ export function NoteSheet({
   )
 }
 
-const COUNTRY_HINT = {
-  do: 'e.g. trains are fast and on time',
-  dont: 'e.g. foreign cards often refused',
-  tips: 'e.g. apps to install first: Amap for maps, Meituan for food, Alipay to pay',
-}
-
-/** Pros, cons and tips for a city or a country; tap to change them. */
+/** Takeaways for a city or a country; tap to change them. */
 export function Takeaways({ name, note, onEdit }: { name?: string; note?: CityNote; onEdit?: () => void }) {
   return (
     <button disabled={!onEdit} className={`know ${hasCityNote(note) ? '' : 'empty'}`} onClick={onEdit} aria-label={name ? `${name} takeaways` : 'Takeaways'}>
       {name && <b className="know-name">{name}</b>}
       {hasCityNote(note) ? (
-        CITY_FIELDS.filter((f) => note![f.key]).map((f) => (
-          <span key={f.key} className={`know-line ${f.key}`}>
-            <b>{f.label}</b>
-            <Lines text={note![f.key]!} />
-          </span>
-        ))
+        <Points note={note} />
       ) : (
-        <span className="know-add">+ Add pros, cons and tips</span>
+        <span className="know-add">+ Add takeaways</span>
       )}
     </button>
   )
@@ -223,40 +236,53 @@ export function CityNoteSheet({
   onSave: (city: string, n: CityNote | undefined) => void
   onClose: () => void
 }) {
-  const [draft, setDraft] = useState<CityNote>(note ?? {})
+  const [cover1, setCover] = useState(note?.cover)
+  // Each row keeps its own key, so removing one leaves the others as typed.
+  const [rows, setRows] = useState(() => {
+    const have = pointsOf(note)
+    return (have.length ? have : [{ topic: 'Other', text: '' } as Point]).map((p, key) => ({ ...p, key }))
+  })
+  const change = (key: number, to: Partial<Point>) => setRows((all) => all.map((x) => (x.key === key ? { ...x, ...to } : x)))
   const uid = useContext(NotesContext)?.uid
-  const cover = draft.cover ? [draft.cover] : []
+  const cover = cover1 ? [cover1] : []
   const close = () => {
-    if (draft.cover && draft.cover !== note?.cover) dropPhotos([draft.cover], uid)
+    if (cover1 && cover1 !== note?.cover) dropPhotos([cover1], uid)
     onClose()
   }
   return (
-    <Sheet title={`${city} takeaways`} hint="For next time. Only you see this." onClose={close}>
-      {!country && <PhotoPicker ids={cover} max={1} label="Cover photo" onChange={(ids) => setDraft((d) => ({ ...d, cover: ids[0] }))} />}
-      {CITY_FIELDS.map((f) => (
-        <label key={f.key} className="label city-field">
-          {f.label}
-          <textarea
-            className="input"
-            rows={3}
-            placeholder={country ? COUNTRY_HINT[f.key] : f.placeholder}
-            value={draft[f.key] ?? ''}
-            onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
-          />
-        </label>
+    <Sheet title={`${city} takeaways`} hint="For next time. Only you see this, unless you include it when you share." onClose={close}>
+      {!country && <PhotoPicker ids={cover} max={1} label="Cover photo" onChange={(ids) => setCover(ids[0])} />}
+      {rows.map((p, i) => (
+        <div key={p.key} className="point">
+          <div className="point-top">
+            <select className="input" aria-label={`Topic ${i + 1}`} value={p.topic} onChange={(e) => change(p.key, { topic: e.target.value as Topic })}>
+              {TOPICS.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+            {(['good', 'bad'] as const).map((m) => (
+              <button key={m} className={`chip point-mark ${m} ${p.mark === m ? 'on' : ''}`} aria-pressed={p.mark === m} onClick={() => change(p.key, { mark: p.mark === m ? undefined : m })}>
+                {MARK[m][0]} {MARK[m][1]}
+              </button>
+            ))}
+            <button className="point-x" aria-label={`Remove takeaway ${i + 1}`} onClick={() => setRows((all) => all.filter((x) => x.key !== p.key))}>
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+          <textarea className="input" rows={2} aria-label={`Takeaway ${i + 1}`} placeholder={TOPIC_HINT[p.topic]} value={p.text} onChange={(e) => change(p.key, { text: e.target.value })} />
+        </div>
       ))}
+      <button className="link trip-add" onClick={() => setRows((all) => [...all, { topic: all.at(-1)?.topic ?? 'Other', text: '', key: Math.max(-1, ...all.map((x) => x.key)) + 1 }])}>
+        + Add another
+      </button>
       <div className="row">
         <button
           className="btn primary"
           onClick={() => {
-            const n: CityNote = { at: today() }
-            for (const f of CITY_FIELDS) {
-              const v = draft[f.key]?.trim()
-              if (v) n[f.key] = v
-            }
-            if (draft.cover) n.cover = draft.cover
-            if (note?.cover && note.cover !== draft.cover) dropPhotos([note.cover], uid)
-            onSave(city, hasCityNote(n) ? n : undefined)
+            const n: CityNote = { at: today(), points: rows.map(cleanPoint).filter((p) => !!p) }
+            if (cover1) n.cover = cover1
+            if (note?.cover && note.cover !== cover1) dropPhotos([note.cover], uid)
+            onSave(city, n.points!.length || (n.cover && !country) ? n : undefined)
             onClose()
           }}
         >
@@ -272,7 +298,7 @@ export function CityNoteCard({ city, note, onEdit }: { city: string; note?: City
   if (!hasCityNote(note))
     return (
       <button className="city-note empty" onClick={onEdit}>
-        <Icon name="note" size={15} /> Add {city} takeaways: pros, cons and tips
+        <Icon name="note" size={15} /> Add {city} takeaways
       </button>
     )
   return (
@@ -282,14 +308,7 @@ export function CityNoteCard({ city, note, onEdit }: { city: string; note?: City
         <small>{monthLabel(note!.at)}</small>
         <span className="link">Edit</span>
       </div>
-      {CITY_FIELDS.filter((f) => note![f.key]).map((f) => (
-        <div key={f.key} className={`city-line ${f.key}`}>
-          <span className="city-line-label">{f.label}</span>
-          <span className="note-text">
-            <NoteText text={note![f.key]!} />
-          </span>
-        </div>
-      ))}
+      <Points note={note} links />
     </div>
   )
 }
