@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CITY_FIELDS, hasCityNote, type CityNotes } from '../notes'
+import { CITY_FIELDS, hasCityNote, mapsSearchUrl, shortHost, type CityNotes } from '../notes'
 import { timeLabel } from '../plan'
 import { photoUrl } from '../places'
 import { canUse } from '../usage'
@@ -13,9 +13,10 @@ import { LegIcon } from './RouteMap'
 import { KIND, TagBadge } from './Trips'
 
 /** The picture that stands for a city: the cover you chose, else your own photo, else Google's of the city or of a place there. */
-function cityPic(s: Stop, cityNotes: CityNotes): Pic | undefined {
+export function cityPic(s: Stop, cityNotes: CityNotes): Pic | undefined {
   const cover = cityNotes[s.city]?.cover
   if (cover) return { own: cover }
+  if (s.pub) return { url: s.pub }
   const own = s.items.find((i) => i.photos?.length)
   if (own) return { own: own.photos![0] }
   if (s.g?.names.length) return { place: s.g.id, name: s.g.names[0], n: 0 }
@@ -27,16 +28,18 @@ function cityPic(s: Stop, cityNotes: CityNotes): Pic | undefined {
 }
 
 /** Asks for new photo references when Google's have expired. */
-const StaleContext = createContext<(placeId: string) => void>(() => {})
+const ignore = () => {}
+const StaleContext = createContext<(placeId: string) => void>(ignore)
 
 /** Fills its box with a picture, over a colour that stays when there is none. */
-function Backdrop({ pic, tone, apiKey, big }: { pic?: Pic; tone: number; apiKey: string; big?: boolean }) {
+export function Backdrop({ pic, tone, apiKey, big }: { pic?: Pic; tone: number; apiKey: string; big?: boolean }) {
   const onStale = useContext(StaleContext)
   const own = usePhotos(pic && 'own' in pic ? [pic.own] : [])
   const [bad, setBad] = useState('')
   let src: string | undefined
   let seen: string | undefined
   if (pic && 'own' in pic) src = own[pic.own]
+  else if (pic && 'url' in pic) src = bad === pic.url ? undefined : pic.url
   else if (pic && apiKey && bad !== pic.name && canUse('photo')) {
     src = photoUrl(pic.name, apiKey, big ? 1200 : 600)
     // The small size is the one used on the city page, so it counts once for both.
@@ -44,7 +47,8 @@ function Backdrop({ pic, tone, apiKey, big }: { pic?: Pic; tone: number; apiKey:
   }
   return (
     <span className={`jr-back tone${tone % 5}`}>
-      {src && <img src={src} alt="" loading={big ? 'eager' : 'lazy'} onLoad={() => seen && markShown(seen)} onError={() => {
+      {src && <img src={src} alt="" referrerPolicy="no-referrer" loading={big ? 'eager' : 'lazy'} onLoad={() => seen && markShown(seen)} onError={() => {
+            if (pic && 'url' in pic) setBad(pic.url)
             if (!pic || !('name' in pic)) return
             setBad(pic.name)
             onStale(pic.place)
@@ -68,17 +72,17 @@ function Ticket({ prev, stop }: { prev: Stop; stop: Stop }) {
   )
 }
 
-const when = (s: Stop) => [dateRange(s.from, s.to), nights(s.from, s.to) ? plural(nights(s.from, s.to), 'night') : ''].filter(Boolean).join(' · ')
+export const when = (s: Stop) => [dateRange(s.from, s.to), nights(s.from, s.to) ? plural(nights(s.from, s.to), 'night') : ''].filter(Boolean).join(' · ')
 
 interface Props {
   trip: Trip
   cityNotes: CityNotes
   apiKey: string
   showPhotos: boolean
-  /** Open a city's page, to read or change it */
-  onOpenStop: (id: string) => void
+  /** Open a city's page, to read or change it. Left out for someone else's trip. */
+  onOpenStop?: (id: string) => void
   /** A Google photo no longer loads */
-  onStale: (placeId: string) => void
+  onStale?: (placeId: string) => void
 }
 
 /** The trip as photo cards joined by tickets. Tapping a city opens it full screen; swipe for the next one. */
@@ -88,7 +92,7 @@ export function Journal({ trip, cityNotes, apiKey, showPhotos, onOpenStop, onSta
   const key = showPhotos ? apiKey : ''
   if (stops.length === 0) return <p className="hint">Add a city to start the journal.</p>
   return (
-    <StaleContext value={onStale}>
+    <StaleContext value={onStale ?? ignore}>
     <div className="jr">
       {stops.map((s, i) => {
         const count = s.items.length
@@ -96,7 +100,7 @@ export function Journal({ trip, cityNotes, apiKey, showPhotos, onOpenStop, onSta
           <div key={s.id} className="jr-part">
             {i > 0 && <Ticket prev={stops[i - 1]} stop={s} />}
             {isEnd(stops, i) ? (
-              <button className="jr-end" onClick={() => onOpenStop(s.id)}>
+              <button className="jr-end" disabled={!onOpenStop} onClick={() => onOpenStop?.(s.id)}>
                 {s.city}
               </button>
             ) : (
@@ -119,10 +123,13 @@ export function Journal({ trip, cityNotes, apiKey, showPhotos, onOpenStop, onSta
           cityNotes={cityNotes}
           apiKey={key}
           onClose={() => setStory(null)}
-          onOpenStop={(id) => {
-            setStory(null)
-            onOpenStop(id)
-          }}
+          onOpenStop={
+            onOpenStop &&
+            ((id) => {
+              setStory(null)
+              onOpenStop(id)
+            })
+          }
         />
       )}
     </div>
@@ -131,7 +138,7 @@ export function Journal({ trip, cityNotes, apiKey, showPhotos, onOpenStop, onSta
 }
 
 /** One place, large: its photos, your tag and note. Tap to go through the photos and back out. */
-function Moment({ item, stop, tone, apiKey, onClose, onOpenStop }: { item: TripItem; stop: Stop; tone: number; apiKey: string; onClose: () => void; onOpenStop: () => void }) {
+function Moment({ item, stop, tone, apiKey, onClose, onOpenStop }: { item: TripItem; stop: Stop; tone: number; apiKey: string; onClose: () => void; onOpenStop?: () => void }) {
   const pics = picsOf(item, stop)
   const [at, setAt] = useState(0)
   const on = at + 1 < pics.length
@@ -152,19 +159,33 @@ function Moment({ item, stop, tone, apiKey, onClose, onOpenStop }: { item: TripI
             <NoteText text={item.note} />
           </p>
         )}
-        <button className="story-open" onClick={onOpenStop}>
-          Edit in {stop.city}
-        </button>
+        <span className="moment-links">
+          {item.url && (
+            <a className="story-open" href={item.url} target="_blank" rel="noreferrer">
+              {shortHost(item.url)} ↗
+            </a>
+          )}
+          {!item.example && (
+            <a className="story-open" href={mapsSearchUrl(item.name, stop.city)} target="_blank" rel="noreferrer">
+              Maps ↗
+            </a>
+          )}
+          {onOpenStop && (
+            <button className="story-open" onClick={onOpenStop}>
+              Edit in {stop.city}
+            </button>
+          )}
+        </span>
       </div>
     </div>
   )
 }
 
-const whenItem = (i: TripItem) =>
+export const whenItem = (i: TripItem) =>
   [i.kind === 'stay' ? dateRange(i.date, i.to) : i.date && shortDate(i.date), i.kind !== 'stay' && timeLabel(i.time), i.example && 'Example'].filter(Boolean).join(' · ')
 
 /** Full screen, one page per city with everything in it. Swipe sideways to travel on. */
-function Story({ trip, start, cityNotes, apiKey, onClose, onOpenStop }: Omit<Props, 'showPhotos' | 'onStale'> & { start: string; onClose: () => void }) {
+export function Story({ trip, start, cityNotes, apiKey, onClose, onOpenStop }: Omit<Props, 'showPhotos' | 'onStale'> & { start: string; onClose: () => void }) {
   const { stops } = trip
   const pages = stops.map((stop, i) => ({ stop, i })).filter(({ i }) => !isEnd(stops, i))
   const [at, setAt] = useState(() => Math.max(0, pages.findIndex((x) => x.stop.id === start)))
@@ -250,15 +271,29 @@ function Story({ trip, start, cityNotes, apiKey, onClose, onOpenStop }: Omit<Pro
                 </div>
               )}
               {next && (
-                <button className="story-next" onClick={() => (n + 1 < pages.length ? go(n + 1) : onOpenStop(next.id))}>
+                <button className="story-next" disabled={n + 1 >= pages.length && !onOpenStop} onClick={() => (n + 1 < pages.length ? go(n + 1) : onOpenStop?.(next.id))}>
                   <Ticket prev={stop} stop={next} />
-                  <span>{next.city} ›</span>
+                  <span>
+                    {next.city}
+                    {(n + 1 < pages.length || onOpenStop) && ' ›'}
+                  </span>
                 </button>
               )}
             </section>
           )
         })}
       </div>
+      {/* Shown for a mouse only; on a phone you swipe. */}
+      {at > 0 && (
+        <button className="story-arrow prev" onClick={() => go(at - 1)} aria-label="Previous city">
+          ‹
+        </button>
+      )}
+      {at < pages.length - 1 && (
+        <button className="story-arrow next" onClick={() => go(at + 1)} aria-label="Next city">
+          ›
+        </button>
+      )}
       <div className="story-top">
         <div className="story-bars">
           {pages.map(({ stop }, i) => (
@@ -269,7 +304,7 @@ function Story({ trip, start, cityNotes, apiKey, onClose, onOpenStop }: Omit<Pro
           <Icon name="close" size={20} />
         </button>
       </div>
-      {open && <Moment key={open.item.id} {...open} apiKey={apiKey} onClose={() => setOpen(null)} onOpenStop={() => onOpenStop(open.stop.id)} />}
+      {open && <Moment key={open.item.id} {...open} apiKey={apiKey} onClose={() => setOpen(null)} onOpenStop={onOpenStop && (() => onOpenStop(open.stop.id))} />}
     </div>,
     document.body,
   )

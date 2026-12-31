@@ -42,6 +42,7 @@ import { CityNoteSheet, Takeaways, NoteText } from './Notes'
 import { Photo, Thumb } from './Photo'
 import { Sheet } from './Plan'
 import { Journal } from './Journal'
+import { ShareTripSheet } from './SharedTrip'
 import { LegIcon, RouteMap } from './RouteMap'
 
 export const KIND: Record<ItemKind, { icon: IconName; head: string; one: string; add: string; name: string; note: string }> = {
@@ -536,12 +537,13 @@ const stopPhotos = (stops: Stop[]) => stops.flatMap((s) => s.items.flatMap((i) =
 
 // ---- Trip page ---------------------------------------------------------
 
-function LegRow({ prev, stop, onEdit }: { prev: Stop; stop: Stop; onEdit: () => void }) {
+/** Without `onEdit` it is only for reading. */
+export function LegRow({ prev, stop, onEdit }: { prev: Stop; stop: Stop; onEdit?: () => void }) {
   const l = stop.leg
   const ends = [l?.from, l?.to].filter(Boolean).join(' → ')
   const times = [timeLabel(l?.dep), timeLabel(l?.arr)].filter(Boolean).join(' – ')
   return (
-    <button className={`trip-leg ${l?.mode ?? 'none'}`} onClick={onEdit} aria-label={`${prev.city} to ${stop.city}`}>
+    <button disabled={!onEdit} className={`trip-leg ${l?.mode ?? 'none'}`} onClick={onEdit} aria-label={`${prev.city} to ${stop.city}`}>
       <span className="trip-rail">
         <span className="trip-mode">
           <LegIcon mode={l?.mode} size={15} />
@@ -555,7 +557,7 @@ function LegRow({ prev, stop, onEdit }: { prev: Stop; stop: Stop; onEdit: () => 
         </span>
       ) : (
         <span className="trip-leg-text">
-          <span className="link inline">+ How did you get there?</span>
+          {onEdit && <span className="link inline">+ How did you get there?</span>}
         </span>
       )}
     </button>
@@ -563,7 +565,7 @@ function LegRow({ prev, stop, onEdit }: { prev: Stop; stop: Stop; onEdit: () => 
 }
 
 /** A city on the route. The name opens it; the arrow folds its list away. */
-function StopRow({ stop, n, folded, onFold, onOpen }: { stop: Stop; n?: number; folded: boolean; onFold: () => void; onOpen: () => void }) {
+export function StopRow({ stop, n, folded, onFold, onOpen }: { stop: Stop; n?: number; folded: boolean; onFold: () => void; onOpen: () => void }) {
   const items = sortItems(stop.items)
   const groups = KINDS.map((k) => ({ k, list: items.filter((i) => i.kind === k) })).filter((g) => g.list.length)
   return (
@@ -630,6 +632,7 @@ function TripPage({
 }) {
   const [stopId, setStopId] = useState<string | null>(null)
   const [sheet, setSheet] = useState<{ kind: 'title' } | { kind: 'country'; name: string } | { kind: 'stop' | 'leg'; id?: string } | null>(null)
+  const [sharing, setSharing] = useState(false)
   const refresh = usePhotoLookup(trip, setTrip, apiKey, showPhotos)
   const [view, setView] = useStored<'summary' | 'journal'>('tripView', 'summary')
   // Cities folded shut on the route, remembered on this device.
@@ -685,9 +688,16 @@ function TripPage({
                   : 'No cities yet'}
               </small>
             </div>
-            <button className="btn small" onClick={() => setSheet({ kind: 'title' })}>
-              Edit
-            </button>
+            <div className="row">
+              {f.cities > 0 && (
+                <button className="btn small trip-share" onClick={() => setSharing(true)}>
+                  <Icon name="share" size={14} /> Share
+                </button>
+              )}
+              <button className="btn small" onClick={() => setSheet({ kind: 'title' })}>
+                Edit
+              </button>
+            </div>
           </div>
           {stops.length > 0 && (
             <div className="segmented" role="tablist">
@@ -735,6 +745,7 @@ function TripPage({
           )}
         </>
       )}
+      {sharing && <ShareTripSheet trip={trip} cityNotes={cityNotes} apiKey={apiKey} onClose={() => setSharing(false)} />}
       {sheet?.kind === 'country' && (
         <CityNoteSheet
           country

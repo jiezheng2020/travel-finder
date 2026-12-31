@@ -19,7 +19,7 @@ import { useStored } from './storage'
 import { isOpen, openPhrase, type OpenWhen } from './hours'
 import { OpenFilter } from './components/OpenFilter'
 import { useCloudSync } from './sync'
-import { CitiesView, CityNoteCard, CityNoteSheet, NoteSheet } from './components/Notes'
+import { CityNoteCard, CityNoteSheet, NoteSheet } from './components/Notes'
 import { NotesContext, hasNote, makeNote, today, type CityNotes, type PlaceNotes } from './notes'
 import { AddTripSheet, TripsView } from './components/Trips'
 import { TRIP_HASH, decodeTrip, mergeTrip, type Trip, type Trips } from './trips'
@@ -91,7 +91,9 @@ export default function App() {
   const [savedCity, setSavedCity] = useState('all')
   // One filter for the lists and the map: open now, or open at a day and time. Not remembered between visits.
   const [openWhen, setOpenWhen] = useState<OpenWhen | null>(null)
-  const [savedView, setSavedView] = useStored<'places' | 'plan' | 'trips' | 'notes'>('savedView', 'places')
+  const [savedViewWas, setSavedView] = useStored<'places' | 'plan' | 'trips' | 'notes'>('savedView', 'places')
+  // 'notes' was the Cities view, which is gone; the notes themselves are kept.
+  const savedView = savedViewWas === 'notes' ? 'trips' : savedViewWas
   // Your notes on places and cities. Kept apart from Saved, so un-hearting a place keeps its note.
   const [notes, setNotes] = useStored<PlaceNotes>('notes', {})
   const [cityNotes, setCityNotes] = useStored<CityNotes>('cityNotes', {})
@@ -583,29 +585,11 @@ export default function App() {
               <button className={savedView === 'trips' ? 'on' : ''} onClick={() => setSavedView('trips')}>
                 Trips
               </button>
-              <button className={savedView === 'notes' ? 'on' : ''} onClick={() => setSavedView('notes')}>
-                Cities
-              </button>
             </div>
             {savedView === 'plan' ? (
               <PlanView plan={plan} setPlan={setPlan} saved={saved} onShowOnMap={showOnMap} apiKey={apiKey} />
             ) : savedView === 'trips' ? (
               <TripsView key={incoming ? 'in' : ''} trips={trips} setTrips={setTrips} cityNotes={cityNotes} apiKey={apiKey} showPhotos={showPhotos} />
-            ) : savedView === 'notes' ? (
-              <CitiesView
-                notes={notes}
-                cityNotes={cityNotes}
-                saved={saved}
-                onAddCity={(c) => setCityNotes((all) => (all[c] ? all : { ...all, [c]: { at: today() } }))}
-                onRemoveCity={(c) =>
-                  setCityNotes((all) => {
-                    const out = { ...all }
-                    delete out[c]
-                    return out
-                  })
-                }
-                onShowOnMap={showOnMap}
-              />
             ) : (
               <>
             <div className="saved-bar">

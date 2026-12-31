@@ -1,4 +1,4 @@
-import type { CityNote } from './notes'
+import type { CityNote, CityNotes } from './notes'
 import type { LatLng } from './types'
 import { packLink, unpackLink } from './plan'
 
@@ -66,6 +66,8 @@ export interface TripItem {
   g?: Shots
   /** Show Google's photos of this instead of the name, e.g. the neighbourhood of an Airbnb */
   photoOf?: string
+  /** Shared trips only: a picture address that needs no key */
+  pub?: string
   /** Example entry, there to show the layout until it is replaced */
   example?: boolean
 }
@@ -82,6 +84,8 @@ export interface Stop {
   leg?: Leg
   /** Google's photos of the city: its cover, and for places with no photo of their own */
   g?: Shots
+  /** Shared trips only: a picture of the city that needs no key */
+  pub?: string
   items: TripItem[]
 }
 
@@ -126,13 +130,14 @@ const passing = (s: Stop) => nights(s.from, s.to) === 0 && s.items.length === 0
 export const isEnd = (stops: Stop[], i: number) => stops.length > 1 && (i === 0 || i === stops.length - 1) && passing(stops[i])
 
 /** One of your own photos, or one of Google's (`n` is its place in that list). */
-export type Pic = { own: string } | { place: string; name: string; n: number }
+export type Pic = { own: string } | { url: string } | { place: string; name: string; n: number }
 
 /**
  * Pictures for a place: your own, else Google's, else one of the city.
  * Places that share a Google listing (a hotel and its dinner) start at different photos.
  */
 export function picsOf(i: TripItem, stop: Stop, max = 2): Pic[] {
+  if (i.pub) return [{ url: i.pub }]
   if (i.photos?.length) return i.photos.map((own) => ({ own }))
   if (i.example) return []
   const real = (x: TripItem) => !!x.g?.names.length
@@ -150,7 +155,7 @@ export function picsOf(i: TripItem, stop: Stop, max = 2): Pic[] {
 
 /** Says so when the picture is of the area and not of the place itself. */
 export const picCaption = (i: TripItem, stop: Stop) =>
-  i.photos?.length || i.example ? '' : i.g?.names.length ? (i.photoOf ? `Photo of ${i.photoOf}` : '') : stop.g?.names.length ? `Photo of ${stop.city}` : ''
+  i.pub ? (i.photoOf ? `Photo of ${i.photoOf}` : '') : i.photos?.length || i.example ? '' : i.g?.names.length ? (i.photoOf ? `Photo of ${i.photoOf}` : '') : stop.g?.names.length ? `Photo of ${stop.city}` : ''
 
 export function tripFacts(t: Trip) {
   const real = t.stops.filter((_, i) => !isEnd(t.stops, i))
@@ -237,17 +242,109 @@ export const countriesOf = (t: Trip) => [
 export const TRIP_HASH = '#trip='
 export const encodeTrip = (t: Trip) => packLink({ v: 1, trip: t })
 
-/** Read a trip from a pasted link or from the address bar. */
-export async function decodeTrip(text: string): Promise<Trip> {
-  const code = text.trim().replace(/^.*#trip(=|%3D)/is, '')
-  const data = (await unpackLink(code)) as { v?: number; trip?: Trip }
+/** Trip data from a link, checked before anything uses it. */
+function checked(data: { v?: number; trip?: Trip } | undefined): Trip {
   const t = data?.trip
-  if (data?.v !== 1 || typeof t?.id !== 'string' || typeof t.title !== 'string' || !Array.isArray(t.stops)) throw new Error('bad trip')
+  if (data?.v !== 1 || !t || typeof t.id !== 'string' || typeof t.title !== 'string' || !Array.isArray(t.stops)) throw new Error('bad trip')
   if (!t.stops.every((s) => typeof s.id === 'string' && typeof s.city === 'string' && typeof s.from === 'string' && typeof s.to === 'string' && Array.isArray(s.items)))
     throw new Error('bad trip')
   return {
     ...t,
     stops: t.stops.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, url: i.url ? cleanUrl(i.url) : undefined })) })),
+  }
+}
+
+/** Read a trip from a pasted link or from the address bar. */
+export const decodeTrip = async (text: string): Promise<Trip> =>
+  checked((await unpackLink(text.trim().replace(/^.*#trip(=|%3D)/is, ''))) as { v?: number; trip?: Trip })
+
+// ---- Showing a trip to someone else --------------------------------------
+// Read-only, and also carried whole in the link: no account, no API key, no server.
+
+export const VIEW_HASH = '#view='
+
+export interface SharedTrip {
+  trip: Trip
+  /** Takeaways by city, when included */
+  notes: CityNotes
+}
+
+const bare = ({ do: d, dont, tips }: CityNote): CityNote => ({ ...(d ? { do: d } : {}), ...(dont ? { dont } : {}), ...(tips ? { tips } : {}) })
+const bareAll = (all: CityNotes) => Object.fromEntries(Object.entries(all).map(([k, n]) => [k, bare(n)] as const).filter(([, n]) => Object.keys(n).length))
+
+/** Google photos to put in a shared trip: one per city and one per place. */
+export function sharePics(t: Trip): { key: string; name: string; area?: string }[] {
+  return t.stops.flatMap((s, i) => {
+    if (isEnd(t.stops, i)) return []
+    const out: { key: string; name: string; area?: string }[] = s.g?.names.length ? [{ key: s.id, name: s.g.names[0] }] : []
+    for (const item of s.items) {
+      // Your own photos stay in your account, so Google's picture stands in for them.
+      const p = picsOf({ ...item, photos: undefined }, { ...s, items: s.items.map((x) => ({ ...x, photos: undefined })) }, 1)[0]
+      if (p && 'name' in p) out.push({ key: item.id, name: p.name, area: item.photoOf ?? (item.g?.names.length ? undefined : s.city) })
+    }
+    return out
+  })
+}
+
+/**
+ * What goes in the link. Examples are always left out, and reviews, notes and
+ * takeaways too unless `withNotes`.
+ */
+export function toSharedTrip(t: Trip, cityNotes: CityNotes, pics: Record<string, string>, withNotes: boolean): SharedTrip {
+  const areas = new Map(sharePics(t).map((p) => [p.key, p.area]))
+  const cities = new Set(t.stops.map((s) => s.city))
+  return {
+    trip: {
+      id: t.id,
+      title: t.title,
+      stops: t.stops.map((s) => ({
+        id: s.id,
+        city: s.city,
+        country: s.country,
+        loc: s.loc,
+        from: s.from,
+        to: s.to,
+        leg: s.leg && { ...s.leg, note: withNotes ? s.leg.note : undefined },
+        pub: pics[s.id],
+        items: s.items
+          .filter((i) => !i.example)
+          .map((i) => ({
+            id: i.id,
+            kind: i.kind,
+            name: i.name,
+            date: i.date,
+            to: i.to,
+            time: i.time,
+            url: i.url,
+            pub: pics[i.id],
+            photoOf: pics[i.id] ? areas.get(i.id) : undefined,
+            ...(withNotes ? { tag: i.tag, note: i.note } : {}),
+          })),
+      })),
+      ...(withNotes && t.countries ? { countries: bareAll(t.countries) } : {}),
+    },
+    notes: withNotes ? bareAll(Object.fromEntries(Object.entries(cityNotes).filter(([c]) => cities.has(c)))) : {},
+  }
+}
+
+export const viewLink = async (x: SharedTrip) => `${location.origin}${location.pathname}${VIEW_HASH}${await packLink({ v: 1, ...x })}`
+
+/** Only Google's own picture addresses: a made-up link must not load anything else. */
+const googlePic = (u?: string) => {
+  try {
+    const x = new URL(u ?? '')
+    return x.protocol === 'https:' && x.hostname.endsWith('.googleusercontent.com') ? x.href : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export async function decodeView(code: string): Promise<SharedTrip> {
+  const data = (await unpackLink(code)) as { v?: number; trip?: Trip; notes?: CityNotes }
+  const trip = checked(data)
+  return {
+    trip: { ...trip, stops: trip.stops.map((s) => ({ ...s, pub: googlePic(s.pub), items: s.items.map((i) => ({ ...i, pub: googlePic(i.pub) })) })) },
+    notes: data.notes ?? {},
   }
 }
 

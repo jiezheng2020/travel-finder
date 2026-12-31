@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import { CITIES, cityOf } from './areas'
+import { cityOf } from './areas'
 import type { Category, LatLng, Place } from './types'
 
 /** Would you go back? Set in the note sheet, shown on cards and in the Notes view. */
@@ -110,17 +110,6 @@ export const placeFromNote = (id: string, n: PlaceNote): Place => ({
 })
 
 export const noteCity = (n: PlaceNote) => n.city ?? (n.location ? cityOf(n.location) : 'Other')
-
-/**
- * Cities you've been to: any city you added or wrote about, and any city with
- * a place note. Trip cities first, then the rest in the order you added them.
- */
-export function visitedCities(cityNotes: CityNotes, notes: PlaceNotes): string[] {
-  const all = new Set([...Object.keys(cityNotes), ...Object.values(notes).filter(hasNote).map(noteCity)])
-  const trip = (CITIES as readonly string[]).filter((c) => all.has(c))
-  const rest = [...all].filter((c) => !trip.includes(c) && c !== 'Other')
-  return [...trip, ...rest, ...(all.has('Other') ? ['Other'] : [])]
-}
 
 /** Lets any card open the note sheets and see whether a place has a note. */
 export const NotesContext = createContext<{
