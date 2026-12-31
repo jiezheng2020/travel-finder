@@ -1,3 +1,4 @@
+import type { CityNote } from './notes'
 import type { LatLng } from './types'
 import { packLink, unpackLink } from './plan'
 
@@ -64,6 +65,8 @@ export interface TripItem {
 export interface Stop {
   id: string
   city: string
+  /** Only when it isn't one of the known cities, or was changed */
+  country?: string
   /** Missing when the city could not be placed on the map */
   loc?: LatLng
   from: string
@@ -76,6 +79,8 @@ export interface Trip {
   id: string
   title: string
   stops: Stop[]
+  /** Pros, cons and tips for a whole country, by its name */
+  countries?: Record<string, CityNote>
 }
 export type Trips = Record<string, Trip>
 
@@ -133,22 +138,61 @@ export function cleanUrl(s: string): string | undefined {
   }
 }
 
-/** Where common cities are, so adding one needs no lookup. */
-const KNOWN: Record<string, [number, number]> = {
-  tokyo: [35.68, 139.76], osaka: [34.69, 135.5], kyoto: [35.01, 135.77], sapporo: [43.06, 141.35], kitayuzawa: [42.61, 140.96],
-  nara: [34.69, 135.8], kobe: [34.69, 135.2], hiroshima: [34.39, 132.46], fukuoka: [33.59, 130.4], nagoya: [35.18, 136.91],
-  yokohama: [35.44, 139.64], hakone: [35.23, 139.11], nikko: [36.75, 139.6], kanazawa: [36.56, 136.65], takayama: [36.15, 137.25],
-  sendai: [38.27, 140.87], hakodate: [41.77, 140.73], otaru: [43.19, 140.99], niseko: [42.8, 140.69], naha: [26.21, 127.68],
-  'hong kong': [22.3, 114.17], macau: [22.19, 113.54], shenzhen: [22.54, 114.06], guangzhou: [23.13, 113.26], chongqing: [29.56, 106.55],
-  chengdu: [30.57, 104.07], shanghai: [31.23, 121.47], beijing: [39.9, 116.4], hangzhou: [30.27, 120.16], suzhou: [31.3, 120.59],
-  nanjing: [32.06, 118.8], "xi'an": [34.34, 108.94], guilin: [25.27, 110.29], zhangjiajie: [29.12, 110.48], wuhan: [30.59, 114.31],
-  taipei: [25.03, 121.57], seoul: [37.57, 126.98], busan: [35.18, 129.08], bangkok: [13.76, 100.5], 'chiang mai': [18.79, 98.98],
-  singapore: [1.35, 103.82], hanoi: [21.03, 105.85], 'ho chi minh city': [10.82, 106.63], 'kuala lumpur': [3.14, 101.69], manila: [14.6, 120.98],
+/** Common cities by country, so adding one needs no lookup. */
+const KNOWN: Record<string, Record<string, [number, number]>> = {
+  Japan: {
+    tokyo: [35.68, 139.76], osaka: [34.69, 135.5], kyoto: [35.01, 135.77], sapporo: [43.06, 141.35], kitayuzawa: [42.61, 140.96],
+    nara: [34.69, 135.8], kobe: [34.69, 135.2], hiroshima: [34.39, 132.46], fukuoka: [33.59, 130.4], nagoya: [35.18, 136.91],
+    yokohama: [35.44, 139.64], hakone: [35.23, 139.11], nikko: [36.75, 139.6], kanazawa: [36.56, 136.65], takayama: [36.15, 137.25],
+    sendai: [38.27, 140.87], hakodate: [41.77, 140.73], otaru: [43.19, 140.99], niseko: [42.8, 140.69], naha: [26.21, 127.68],
+  },
+  'Hong Kong': {
+    'hong kong': [22.3, 114.17],
+  },
+  Macau: {
+    macau: [22.19, 113.54],
+  },
+  China: {
+    shenzhen: [22.54, 114.06], guangzhou: [23.13, 113.26], chongqing: [29.56, 106.55], chengdu: [30.57, 104.07], shanghai: [31.23, 121.47],
+    beijing: [39.9, 116.4], hangzhou: [30.27, 120.16], suzhou: [31.3, 120.59], nanjing: [32.06, 118.8], "xi'an": [34.34, 108.94],
+    guilin: [25.27, 110.29], zhangjiajie: [29.12, 110.48], wuhan: [30.59, 114.31],
+  },
+  Taiwan: {
+    taipei: [25.03, 121.57],
+  },
+  'South Korea': {
+    seoul: [37.57, 126.98], busan: [35.18, 129.08],
+  },
+  Thailand: {
+    bangkok: [13.76, 100.5], 'chiang mai': [18.79, 98.98],
+  },
+  Singapore: {
+    singapore: [1.35, 103.82],
+  },
+  Vietnam: {
+    hanoi: [21.03, 105.85], 'ho chi minh city': [10.82, 106.63],
+  },
+  Malaysia: {
+    'kuala lumpur': [3.14, 101.69],
+  },
+  Philippines: {
+    manila: [14.6, 120.98],
+  },
 }
-export function knownCity(name: string): LatLng | undefined {
-  const k = KNOWN[name.trim().toLowerCase()]
-  return k && { lat: k[0], lng: k[1] }
+export function knownCity(name: string): { loc: LatLng; country: string } | undefined {
+  const key = name.trim().toLowerCase()
+  for (const [country, cities] of Object.entries(KNOWN)) {
+    const k = Object.hasOwn(cities, key) ? cities[key] : undefined
+    if (k) return { loc: { lat: k[0], lng: k[1] }, country }
+  }
+  return undefined
 }
+export const countryOf = (s: Stop) => s.country ?? knownCity(s.city)?.country
+
+/** Countries you spent time in, in trip order. */
+export const countriesOf = (t: Trip) => [
+  ...new Set([...t.stops.filter((_, i) => !isEnd(t.stops, i)).flatMap((s) => countryOf(s) ?? []), ...Object.keys(t.countries ?? {})]),
+]
 
 // ---- Adding a trip from a link -----------------------------------------
 // The whole trip travels in the link, after the #, so it is never sent to a server.

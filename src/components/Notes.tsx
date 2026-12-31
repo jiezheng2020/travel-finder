@@ -184,15 +184,43 @@ export function NoteSheet({
   )
 }
 
+const COUNTRY_HINT = {
+  do: 'e.g. trains are fast and on time',
+  dont: 'e.g. foreign cards often refused',
+  tips: 'e.g. apps to install first: Amap for maps, Meituan for food, Alipay to pay',
+}
+
+/** Pros, cons and tips for a city or a country; tap to change them. */
+export function Takeaways({ name, note, onEdit }: { name?: string; note?: CityNote; onEdit: () => void }) {
+  return (
+    <button className={`know ${hasCityNote(note) ? '' : 'empty'}`} onClick={onEdit} aria-label={name ? `${name} takeaways` : 'Takeaways'}>
+      {name && <b className="know-name">{name}</b>}
+      {hasCityNote(note) ? (
+        CITY_FIELDS.filter((f) => note![f.key]).map((f) => (
+          <span key={f.key} className={`know-line ${f.key}`}>
+            <b>{f.label}</b>
+            <span className="note-text">{note![f.key]}</span>
+          </span>
+        ))
+      ) : (
+        <span className="know-add">+ Add pros, cons and tips</span>
+      )}
+    </button>
+  )
+}
+
 /** Write or change what you learned about a city. */
 export function CityNoteSheet({
   city,
   note,
+  country,
   onSave,
   onClose,
 }: {
   city: string
   note?: CityNote
+  /** Notes on a whole country: no cover photo */
+  country?: boolean
   onSave: (city: string, n: CityNote | undefined) => void
   onClose: () => void
 }) {
@@ -204,15 +232,15 @@ export function CityNoteSheet({
     onClose()
   }
   return (
-    <Sheet title={`${city} notes`} hint="What to do and not do next time. Only you see this." onClose={close}>
-      <PhotoPicker ids={cover} max={1} label="Cover photo" onChange={(ids) => setDraft((d) => ({ ...d, cover: ids[0] }))} />
+    <Sheet title={`${city} takeaways`} hint="For next time. Only you see this." onClose={close}>
+      {!country && <PhotoPicker ids={cover} max={1} label="Cover photo" onChange={(ids) => setDraft((d) => ({ ...d, cover: ids[0] }))} />}
       {CITY_FIELDS.map((f) => (
         <label key={f.key} className="label city-field">
           {f.label}
           <textarea
             className="input"
             rows={3}
-            placeholder={f.placeholder}
+            placeholder={country ? COUNTRY_HINT[f.key] : f.placeholder}
             value={draft[f.key] ?? ''}
             onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
           />
@@ -245,13 +273,13 @@ export function CityNoteCard({ city, note, onEdit }: { city: string; note?: City
   if (!hasCityNote(note))
     return (
       <button className="city-note empty" onClick={onEdit}>
-        <Icon name="note" size={15} /> Add {city} notes: what to do and not do
+        <Icon name="note" size={15} /> Add {city} takeaways: pros, cons and tips
       </button>
     )
   return (
     <div className="city-note" onClick={onEdit} role="button" tabIndex={0}>
       <div className="city-note-head">
-        <b>{city} notes</b>
+        <b>{city} takeaways</b>
         <small>{monthLabel(note!.at)}</small>
         <span className="link">Edit</span>
       </div>
@@ -461,7 +489,7 @@ export function CitiesView({
           </div>
         )}
         <section className="gb-section">
-          <h3 className="gb-head tips">Do · Don't · Tips</h3>
+          <h3 className="gb-head tips">Takeaways</h3>
           {hasCityNote(cn) ? (
             <button className="gb-tips" onClick={() => ctx?.openCity(city)}>
               {cn!.do && (
@@ -486,7 +514,7 @@ export function CitiesView({
             </button>
           ) : (
             <button className="link gb-add" onClick={() => ctx?.openCity(city)}>
-              + Add what to do and not do in {city}
+              + Add pros, cons and tips for {city}
             </button>
           )}
         </section>
@@ -545,7 +573,7 @@ export function CitiesView({
         )
       })}
       {cities.length === 0 && (
-        <p className="hint">Add the cities you've been to. In each one you can keep what to do and not do, and the places that stood out.</p>
+        <p className="hint">Add the cities you've been to. In each one you can keep its pros, cons and tips, and the places that stood out.</p>
       )}
       {adding ? (
         <div className="add-city">

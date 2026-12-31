@@ -41,8 +41,8 @@ export interface CityNote {
   cover?: string
 }
 export const CITY_FIELDS: { key: 'do' | 'dont' | 'tips'; label: string; placeholder: string }[] = [
-  { key: 'do', label: 'Do / go', placeholder: 'e.g. Tsukiji outer market early, before 9am' },
-  { key: 'dont', label: "Don't / skip", placeholder: 'e.g. Takeshita St on a weekend afternoon' },
+  { key: 'do', label: 'Pros', placeholder: 'e.g. Tsukiji outer market early, before 9am' },
+  { key: 'dont', label: 'Cons', placeholder: 'e.g. Takeshita St on a weekend afternoon' },
   { key: 'tips', label: 'Tips', placeholder: 'e.g. Suica works on every train and at konbini' },
 ]
 

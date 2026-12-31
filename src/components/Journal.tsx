@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { hasCityNote, type CityNotes } from '../notes'
+import { CITY_FIELDS, hasCityNote, type CityNotes } from '../notes'
 import { timeLabel } from '../plan'
 import { photoUrl } from '../places'
 import { canUse } from '../usage'
@@ -217,17 +217,12 @@ function Story({ trip, start, cityNotes, apiKey, onClose, onOpenStop }: Omit<Pro
               </div>
               {hasCityNote(cn) && (
                 <div className="story-notes">
-                  {(
-                    [
-                      ['Do', cn!.do],
-                      ['Skip', cn!.dont],
-                      ['Tips', cn!.tips],
-                    ] as const
-                  ).map(
-                    ([label, text]) =>
-                      text && (
-                        <p key={label}>
-                          <b>{label}</b> {text}
+                  <h3>Takeaways</h3>
+                  {CITY_FIELDS.map(
+                    (f) =>
+                      cn![f.key] && (
+                        <p key={f.key}>
+                          <b>{f.label}</b> {cn![f.key]}
                         </p>
                       ),
                   )}

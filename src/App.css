@@ -871,3 +871,14 @@ select.input {
 .moment-text .moment-note { font-size: 17px; line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .moment-text a { color: inherit; }
 .story-open { margin-top: 6px; background: #fffdf826; color: inherit; border: 1px solid #fffdf880; border-radius: 4px; padding: 9px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+.story-notes h3 { margin: 6px 0 4px; font: 700 19px/26px var(--serif); }
+
+/* Takeaways: pros, cons and tips for a city or country */
+.know { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 0; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; color: var(--soft); text-align: left; cursor: pointer; }
+.know-name { font-size: 15px; color: var(--text); }
+.know-add { font-size: 14px; color: var(--accent); }
+.know.empty { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; }
+.know-line { display: grid; grid-template-columns: 44px 1fr; gap: 10px; font-size: 14px; line-height: 20px; }
+.know-line > b { font-size: 13px; color: var(--muted); }
+.know-line.do > b { color: var(--green); }
+.know-line.dont > b { color: var(--red); }

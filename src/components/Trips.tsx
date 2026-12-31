@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react'
-import { NotesContext, hasCityNote, mapsSearchUrl, shortHost, type CityNotes } from '../notes'
+import { NotesContext, mapsSearchUrl, shortHost, type CityNotes } from '../notes'
 import { timeLabel } from '../plan'
 import { findCity, findPhotos, refreshPhotos } from '../places'
 import { useStored } from '../storage'
@@ -10,6 +10,8 @@ import {
   TAGS,
   TAG_LABEL,
   cleanUrl,
+  countriesOf,
+  countryOf,
   dateRange,
   decodeTrip,
   duration,
@@ -34,7 +36,7 @@ import {
 import type { IconName } from './Icon'
 import { Icon } from './Icon'
 import { NotePhotos, PhotoPicker, dropPhotos } from './NotePhotos'
-import { NoteText } from './Notes'
+import { CityNoteSheet, Takeaways, NoteText } from './Notes'
 import { Photo, Thumb } from './Photo'
 import { Sheet } from './Plan'
 import { Journal } from './Journal'
@@ -161,6 +163,7 @@ function ItemSheet({ item, stop, onSave, onDelete, onClose }: { item: TripItem; 
 /** Add or change a city on the route. */
 function StopSheet({ stop, apiKey, onSave, onDelete, onClose }: { stop?: Stop; apiKey: string; onSave: (s: Stop) => void; onDelete?: () => void; onClose: () => void }) {
   const [city, setCity] = useState(stop?.city ?? '')
+  const [country, setCountry] = useState((stop && countryOf(stop)) ?? '')
   const [from, setFrom] = useState(stop?.from ?? '')
   const [to, setTo] = useState(stop?.to ?? '')
   const [busy, setBusy] = useState(false)
@@ -168,20 +171,28 @@ function StopSheet({ stop, apiKey, onSave, onDelete, onClose }: { stop?: Stop; a
   const save = async () => {
     const name = city.trim()
     let loc = name === stop?.city ? stop.loc : undefined
-    loc ??= knownCity(name)
+    loc ??= knownCity(name)?.loc
     if (!loc && apiKey) {
       setBusy(true)
       loc = await findCity(apiKey, name).catch(() => undefined)
       setBusy(false)
     }
-    const { loc: _old, ...rest } = stop ?? { id: newId(), items: [] }  as Partial<Stop> & Pick<Stop, 'id' | 'items'>
-    onSave({ ...rest, city: name, from, to, ...(loc ? { loc } : {}) })
+    const land = country.trim() || undefined
+    const { loc: _old, country: _was, ...rest } = stop ?? { id: newId(), items: [] }  as Partial<Stop> & Pick<Stop, 'id' | 'items'>
+    onSave({ ...rest, city: name, from, to, ...(loc ? { loc } : {}), ...(land && land !== knownCity(name)?.country ? { country: land } : {}) })
     onClose()
   }
   return (
     <Sheet title={stop ? stop.city : 'Add a city'} hint="Cities are listed in date order." onClose={onClose}>
       <Field label="City">
-        <input className="input" autoFocus={!stop} placeholder="e.g. Kyoto" value={city} onChange={(e) => setCity(e.target.value)} />
+        <input className="input" autoFocus={!stop} placeholder="e.g. Kyoto" value={city} onChange={(e) => {
+          setCity(e.target.value)
+          const known = knownCity(e.target.value)
+          if (known) setCountry(known.country)
+        }} />
+      </Field>
+      <Field label="Country">
+        <input className="input" placeholder="e.g. Japan" value={country} onChange={(e) => setCountry(e.target.value)} />
       </Field>
       <div className="two">
         <Field label="Arrived">
@@ -440,7 +451,6 @@ function StopPage({
   const ctx = useContext(NotesContext)
   const [editing, setEditing] = useState<{ item: TripItem; isNew: boolean } | null>(null)
   const items = sortItems(stop.items)
-  const cn = cityNotes[stop.city]
 
   return (
     <div className="trip-stop">
@@ -456,6 +466,10 @@ function StopPage({
           Edit
         </button>
       </div>
+      <section className="trip-section">
+        <h3>Takeaways</h3>
+        <Takeaways note={cityNotes[stop.city]} onEdit={() => ctx?.openCity(stop.city)} />
+      </section>
       {KINDS.map((kind) => {
         const list = items.filter((i) => i.kind === kind)
         return (
@@ -478,33 +492,6 @@ function StopPage({
           </section>
         )
       })}
-      <section className="trip-section">
-        <h3>{stop.city} notes</h3>
-        {hasCityNote(cn) ? (
-          <button className="gb-tips" onClick={() => ctx?.openCity(stop.city)}>
-            {(
-              [
-                ['do', '✓', cn!.do],
-                ['dont', '✕', cn!.dont],
-                ['', '·', cn!.tips],
-              ] as const
-            ).map(
-              ([c, mark, text]) =>
-                text && (
-                  <span key={mark} className={`gb-tip ${c}`}>
-                    <i>{mark}</i>
-                    <span className="note-text">{text}</span>
-                  </span>
-                ),
-            )}
-            <small className="link">Edit</small>
-          </button>
-        ) : (
-          <button className="link gb-add" onClick={() => ctx?.openCity(stop.city)}>
-            + What to do, what to skip, tips
-          </button>
-        )}
-      </section>
       {editing && (
         <ItemSheet
           key={editing.item.id}
@@ -616,7 +603,7 @@ function TripPage({
   showPhotos: boolean
 }) {
   const [stopId, setStopId] = useState<string | null>(null)
-  const [sheet, setSheet] = useState<{ kind: 'title' } | { kind: 'stop' | 'leg'; id?: string } | null>(null)
+  const [sheet, setSheet] = useState<{ kind: 'title' } | { kind: 'country'; name: string } | { kind: 'stop' | 'leg'; id?: string } | null>(null)
   const refresh = usePhotoLookup(trip, setTrip, apiKey, showPhotos)
   const [view, setView] = useStored<'summary' | 'journal'>('tripView', 'summary')
   // Cities folded shut on the route, remembered on this device.
@@ -631,9 +618,18 @@ function TripPage({
   const setStop = (id: string, f: (s: Stop) => Stop) => setTrip((t) => ({ ...t, stops: sortStops(t.stops.map((s) => (s.id === id ? f(s) : s))) }))
   const open = stops.find((s) => s.id === stopId)
   const f = tripFacts(trip)
-  const at = sheet?.kind !== 'title' && sheet?.id ? stops.findIndex((s) => s.id === sheet.id) : -1
+  const at = (sheet?.kind === 'stop' || sheet?.kind === 'leg') && sheet.id ? stops.findIndex((s) => s.id === sheet.id) : -1
   const foldable = stops.filter((s) => s.items.length).map((s) => s.id)
   const allFolded = foldable.every((id) => folded.includes(id))
+  const countries = countriesOf(trip)
+  const know = countries.length > 0 && (
+    <section className="trip-section trip-know">
+      <h3>Takeaways</h3>
+      {countries.map((c) => (
+        <Takeaways key={c} name={c} note={trip.countries?.[c]} onEdit={() => setSheet({ kind: 'country', name: c })} />
+      ))}
+    </section>
+  )
   let n = 0
   return (
     <div className="trip" ref={top}>
@@ -678,10 +674,14 @@ function TripPage({
             </div>
           )}
           {view === 'journal' && stops.length > 0 ? (
-            <Journal trip={trip} cityNotes={cityNotes} apiKey={apiKey} showPhotos={showPhotos} onOpenStop={setStopId} />
+            <>
+              <Journal trip={trip} cityNotes={cityNotes} apiKey={apiKey} showPhotos={showPhotos} onOpenStop={setStopId} />
+              {know}
+            </>
           ) : (
             <>
           <RouteMap stops={stops} onStop={setStopId} onLeg={(id) => setSheet({ kind: 'leg', id })} />
+              {know}
           {foldable.length > 1 && (
             <button
               className="link inline trip-fold-all"
@@ -708,6 +708,20 @@ function TripPage({
             </>
           )}
         </>
+      )}
+      {sheet?.kind === 'country' && (
+        <CityNoteSheet
+          country
+          city={sheet.name}
+          note={trip.countries?.[sheet.name]}
+          onSave={(name, note) =>
+            setTrip((t) => {
+              const { [name]: _old, ...rest } = t.countries ?? {}
+              return { ...t, countries: note ? { ...rest, [name]: note } : rest }
+            })
+          }
+          onClose={() => setSheet(null)}
+        />
       )}
       {sheet?.kind === 'title' && <TitleSheet trip={trip} onSave={(title) => setTrip((t) => ({ ...t, title }))} onDelete={onDelete} onClose={() => setSheet(null)} />}
       {sheet?.kind === 'stop' && (
