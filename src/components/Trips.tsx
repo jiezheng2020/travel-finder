@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react'
-import { NotesContext, mapsSearchUrl, shortHost, type CityNotes } from '../notes'
+import { NotesContext, mapsSearchUrl, shortHost, today, type CityNotes } from '../notes'
 import { timeLabel } from '../plan'
 import { findCity, findPhotos, refreshPhotos } from '../places'
 import { useStored } from '../storage'
@@ -18,6 +18,7 @@ import {
   isEnd,
   knownCity,
   mergeTrip,
+  newNotes,
   newId,
   nights,
   picCaption,
@@ -33,6 +34,7 @@ import {
   type Tag,
   type Trip,
   type TripItem,
+  type TripLink,
   type Trips,
 } from '../trips'
 import type { IconName } from './Icon'
@@ -513,7 +515,7 @@ function StopPage({
                 onStale={onStale}
               />
             ))}
-            <button className="link gb-add" onClick={() => setEditing({ item: { id: newId(), kind, name: '', date: stop.from, ...(kind === 'stay' ? { to: stop.to } : {}) }, isNew: true })}>
+            <button className="link trip-add" onClick={() => setEditing({ item: { id: newId(), kind, name: '', date: stop.from, ...(kind === 'stay' ? { to: stop.to } : {}) }, isNew: true })}>
               + {KIND[kind].add}
             </button>
           </section>
@@ -738,7 +740,7 @@ function TripPage({
               )
             })}
           </div>
-          <button className="link gb-add" onClick={() => setSheet({ kind: 'stop' })}>
+          <button className="link trip-add" onClick={() => setSheet({ kind: 'stop' })}>
             + Add a city
           </button>
             </>
@@ -785,7 +787,7 @@ function TripPage({
 // ---- Trips list --------------------------------------------------------
 
 /** Paste a trip link; also how a trip link opened elsewhere gets into the home-screen app. */
-function PasteSheet({ onAdd, onClose }: { onAdd: (t: Trip) => void; onClose: () => void }) {
+function PasteSheet({ onAdd, onClose }: { onAdd: (t: TripLink) => void; onClose: () => void }) {
   const [text, setText] = useState('')
   const [bad, setBad] = useState(false)
   return (
@@ -799,13 +801,13 @@ function PasteSheet({ onAdd, onClose }: { onAdd: (t: Trip) => void; onClose: () 
           onClick={() =>
             decodeTrip(text)
               .then((t) => {
-                onAdd(t)
                 onClose()
+                onAdd(t)
               })
               .catch(() => setBad(true))
           }
         >
-          Add trip
+          Next
         </button>
       </div>
     </Sheet>
@@ -816,12 +818,15 @@ function PasteSheet({ onAdd, onClose }: { onAdd: (t: Trip) => void; onClose: () 
 export function TripsView({
   trips,
   setTrips,
+  onLink,
   cityNotes,
   apiKey,
   showPhotos,
 }: {
   trips: Trips
   setTrips: (f: (t: Trips) => Trips) => void
+  /** A trip link was pasted */
+  onLink: (t: TripLink) => void
   cityNotes: CityNotes
   apiKey: string
   showPhotos: boolean
@@ -867,10 +872,10 @@ export function TripsView({
         )
       })}
       <div className="trips-add">
-        <button className="link gb-add" onClick={() => setSheet('new')}>
+        <button className="link trip-add" onClick={() => setSheet('new')}>
           + New trip
         </button>
-        <button className="link gb-add" onClick={() => setSheet('paste')}>
+        <button className="link trip-add" onClick={() => setSheet('paste')}>
           Add from a link
         </button>
       </div>
@@ -885,31 +890,32 @@ export function TripsView({
         />
       )}
       {sheet === 'paste' && (
-        <PasteSheet
-          onAdd={(t) => {
-            setTrips((all) => mergeTrip(all, t).trips)
-            setOpenId(t.id)
-          }}
-          onClose={() => setSheet(null)}
-        />
+        <PasteSheet onAdd={onLink} onClose={() => setSheet(null)} />
       )}
     </div>
   )
 }
 
 /** Asks before adding the trip in a link that was just opened. */
-export function AddTripSheet({ trip, trips, onAdd, onClose }: { trip: Trip; trips: Trips; onAdd: () => void; onClose: () => void }) {
+export function AddTripSheet({ link, trips, cityNotes, onAdd, onClose }: { link: TripLink; trips: Trips; cityNotes: CityNotes; onAdd: () => void; onClose: () => void }) {
+  const { trip, notes } = link
   const have = trips[trip.id]
-  const { added } = mergeTrip(trips, trip)
+  const { cities, places } = mergeTrip(trips, link, today())
+  const fresh = { ...newNotes(have?.countries, trip.countries ?? {}), ...newNotes(cityNotes, notes) }
+  const names = Object.keys(fresh)
+  const gains = [cities && plural(cities, 'new city', 'new cities'), have && places.map((i) => i.name).join(', '), names.length && 'the takeaways below'].filter(Boolean).join(' and ')
   return (
     <Sheet
       title={trip.title}
-      hint={have ? (added ? `Adds ${plural(added, 'new city', 'new cities')} to this trip. Your edits stay as they are.` : 'You already have this trip.') : trip.stops.map((s) => s.city).join(', ')}
+      hint={have ? (gains ? `Adds ${gains} to this trip. What you wrote stays as it is.` : 'You already have everything in this link.') : trip.stops.map((s) => s.city).join(', ')}
       onClose={onClose}
     >
+      {names.map((name) => (
+        <Takeaways key={name} name={name} note={fresh[name]} />
+      ))}
       <div className="row">
         <button className="btn primary" onClick={onAdd}>
-          {have && !added ? 'Open it' : 'Add to my trips'}
+          {!have ? 'Add to my trips' : gains ? 'Add' : 'Open it'}
         </button>
       </div>
     </Sheet>

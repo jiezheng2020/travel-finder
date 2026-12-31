@@ -240,8 +240,6 @@ export const countriesOf = (t: Trip) => [
 // The whole trip travels in the link, after the #, so it is never sent to a server.
 
 export const TRIP_HASH = '#trip='
-export const encodeTrip = (t: Trip) => packLink({ v: 1, trip: t })
-
 /** Trip data from a link, checked before anything uses it. */
 function checked(data: { v?: number; trip?: Trip } | undefined): Trip {
   const t = data?.trip
@@ -254,9 +252,49 @@ function checked(data: { v?: number; trip?: Trip } | undefined): Trip {
   }
 }
 
+/** Takeaways from a link: only the written fields, and only as text. */
+const written = (all?: CityNotes): CityNotes =>
+  Object.fromEntries(
+    Object.entries(all ?? {})
+      .map(([name, n]) => [name, Object.fromEntries((['do', 'dont', 'tips'] as const).filter((k) => typeof n?.[k] === 'string' && n[k]).map((k) => [k, n[k]])) as CityNote] as const)
+      .filter(([, n]) => Object.keys(n).length),
+  )
+
+/** What a trip link brings: the trip, and takeaways for its cities. */
+export interface TripLink {
+  trip: Trip
+  notes: CityNotes
+  /** Places (by id) to add to cities you already have. Others are left alone, so one you deleted stays deleted. */
+  add: string[]
+}
+
 /** Read a trip from a pasted link or from the address bar. */
-export const decodeTrip = async (text: string): Promise<Trip> =>
-  checked((await unpackLink(text.trim().replace(/^.*#trip(=|%3D)/is, ''))) as { v?: number; trip?: Trip })
+export async function decodeTrip(text: string): Promise<TripLink> {
+  const data = (await unpackLink(text.trim().replace(/^.*#trip(=|%3D)/is, ''))) as { v?: number; trip?: Trip; notes?: CityNotes; add?: string[] }
+  const trip = checked(data)
+  return { trip: { ...trip, countries: trip.countries && written(trip.countries) }, notes: written(data.notes), add: Array.isArray(data.add) ? data.add : [] }
+}
+
+/** The takeaways in `more` that `have` doesn't already say. */
+export function newNotes(have: CityNotes | undefined, more: CityNotes): CityNotes {
+  const said = (name: string, k: 'do' | 'dont' | 'tips', t: string) => (have?.[name]?.[k] ?? '').includes(t)
+  return written(
+    Object.fromEntries(
+      Object.entries(more).map(([name, n]) => [name, Object.fromEntries((['do', 'dont', 'tips'] as const).filter((k) => n[k] && !said(name, k, n[k])).map((k) => [k, n[k]]))]),
+    ),
+  )
+}
+
+/** Adds takeaways under what is already written; never replaces it. */
+export function mergeNotes(have: CityNotes | undefined, more: CityNotes, at: string): CityNotes {
+  const out = { ...have }
+  for (const [name, n] of Object.entries(newNotes(have, more))) {
+    const was: CityNote = { ...out[name], at }
+    for (const k of ['do', 'dont', 'tips'] as const) if (n[k]) was[k] = [was[k], n[k]].filter(Boolean).join('\n')
+    out[name] = was
+  }
+  return out
+}
 
 // ---- Showing a trip to someone else --------------------------------------
 // Read-only, and also carried whole in the link: no account, no API key, no server.
@@ -348,11 +386,19 @@ export async function decodeView(code: string): Promise<SharedTrip> {
   }
 }
 
-/** Add a trip from a link. Cities already there keep every edit; only new ones are added. */
-export function mergeTrip(all: Trips, t: Trip): { trips: Trips; added: number } {
+/** Add a trip from a link. A trip you already have keeps every edit: only new cities, takeaways and the places in `add` go in. */
+export function mergeTrip(all: Trips, { trip: t, add }: TripLink, at: string): { trips: Trips; cities: number; places: TripItem[] } {
   const have = all[t.id]
-  if (!have) return { trips: { ...all, [t.id]: t }, added: t.stops.length }
+  if (!have) return { trips: { ...all, [t.id]: t }, cities: t.stops.length, places: [] }
   const ids = new Set(have.stops.map((s) => s.id))
-  const fresh = t.stops.filter((s) => !ids.has(s.id))
-  return { trips: { ...all, [t.id]: { ...have, stops: sortStops([...have.stops, ...fresh]) } }, added: fresh.length }
+  const known = new Set(have.stops.flatMap((s) => s.items.map((i) => i.id)))
+  const cities = t.stops.filter((s) => !ids.has(s.id))
+  const places: TripItem[] = []
+  const stops = have.stops.map((s) => {
+    const more = t.stops.find((x) => x.id === s.id)?.items.filter((i) => add.includes(i.id) && !known.has(i.id)) ?? []
+    places.push(...more)
+    return more.length ? { ...s, items: [...s.items, ...more] } : s
+  })
+  const countries = t.countries ? mergeNotes(have.countries, t.countries, at) : have.countries
+  return { trips: { ...all, [t.id]: { ...have, stops: sortStops([...stops, ...cities]), ...(countries ? { countries } : {}) } }, cities: cities.length, places }
 }

@@ -22,7 +22,7 @@ import { useCloudSync } from './sync'
 import { CityNoteCard, CityNoteSheet, NoteSheet } from './components/Notes'
 import { NotesContext, hasNote, makeNote, today, type CityNotes, type PlaceNotes } from './notes'
 import { AddTripSheet, TripsView } from './components/Trips'
-import { TRIP_HASH, decodeTrip, mergeTrip, type Trip, type Trips } from './trips'
+import { TRIP_HASH, decodeTrip, mergeNotes, mergeTrip, type TripLink, type Trips } from './trips'
 import { CATEGORIES, type Category, type LatLng, type Place } from './types'
 
 type Tab = Category | 'saved' | 'map'
@@ -99,7 +99,7 @@ export default function App() {
   const [cityNotes, setCityNotes] = useStored<CityNotes>('cityNotes', {})
   const [trips, setTrips] = useStored<Trips>('trips', {})
   // A trip link that was opened: asked about once you are signed in.
-  const [incoming, setIncoming] = useState<Trip | null>(null)
+  const [incoming, setIncoming] = useState<TripLink | null>(null)
   useEffect(() => {
     if (location.hash.startsWith(TRIP_HASH))
       decodeTrip(location.hash)
@@ -589,7 +589,7 @@ export default function App() {
             {savedView === 'plan' ? (
               <PlanView plan={plan} setPlan={setPlan} saved={saved} onShowOnMap={showOnMap} apiKey={apiKey} />
             ) : savedView === 'trips' ? (
-              <TripsView key={incoming ? 'in' : ''} trips={trips} setTrips={setTrips} cityNotes={cityNotes} apiKey={apiKey} showPhotos={showPhotos} />
+              <TripsView key={incoming ? 'in' : ''} trips={trips} setTrips={setTrips} onLink={setIncoming} cityNotes={cityNotes} apiKey={apiKey} showPhotos={showPhotos} />
             ) : (
               <>
             <div className="saved-bar">
@@ -783,11 +783,13 @@ export default function App() {
       )}
       {incoming && (
         <AddTripSheet
-          trip={incoming}
+          link={incoming}
           trips={trips}
+          cityNotes={cityNotes}
           onAdd={() => {
-            setTrips((all) => mergeTrip(all, incoming).trips)
-            localStorage.setItem('tripOpen', JSON.stringify(incoming.id))
+            setTrips((all) => mergeTrip(all, incoming, today()).trips)
+            setCityNotes((all) => mergeNotes(all, incoming.notes, today()))
+            localStorage.setItem('tripOpen', JSON.stringify(incoming.trip.id))
             setSavedView('trips')
             setTab('saved')
             clearTripLink()
