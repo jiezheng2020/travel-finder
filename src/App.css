@@ -749,7 +749,15 @@ select.input {
 .link.inline { padding: 0; }
 
 .trip-route { display: flex; flex-direction: column; }
-.trip-stop-row, .trip-leg { display: flex; gap: 12px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.trip-stop-row { display: flex; gap: 12px; }
+.trip-stop-open { display: flex; flex-direction: column; gap: 5px; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.trip-counts { display: flex; gap: 14px; font-size: 13px; color: var(--muted); }
+.trip-counts > span { display: inline-flex; align-items: center; gap: 5px; }
+.trip-fold { flex: none; align-self: flex-start; width: 40px; height: 40px; margin: -6px -8px 0 0; padding: 0; background: none; border: 0; cursor: pointer; }
+.trip-fold .chev { display: inline-block; transform: rotate(90deg); }
+.trip-fold.open .chev { transform: rotate(-90deg); }
+.trip-fold-all { align-self: flex-end; font-size: 13px; }
+.trip-leg { display: flex; gap: 12px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .trip-rail { position: relative; flex: none; width: 28px; display: flex; justify-content: center; }
 .trip-rail::before { content: ''; position: absolute; top: 0; bottom: 0; left: 13px; border-left: 2px solid var(--line); }
 .trip-route > div:first-child .trip-stop-row .trip-rail::before { top: 14px; }

@@ -540,38 +540,52 @@ function LegRow({ prev, stop, onEdit }: { prev: Stop; stop: Stop; onEdit: () => 
   )
 }
 
-function StopRow({ stop, n, onOpen }: { stop: Stop; n?: number; onOpen: () => void }) {
+/** A city on the route. The name opens it; the arrow folds its list away. */
+function StopRow({ stop, n, folded, onFold, onOpen }: { stop: Stop; n?: number; folded: boolean; onFold: () => void; onOpen: () => void }) {
   const items = sortItems(stop.items)
+  const groups = KINDS.map((k) => ({ k, list: items.filter((i) => i.kind === k) })).filter((g) => g.list.length)
   return (
-    <button className={`trip-stop-row ${n ? '' : 'end'}`} onClick={onOpen}>
+    <div className={`trip-stop-row ${n ? '' : 'end'}`}>
       <span className="trip-rail">
         <span className="trip-num">{n ?? ''}</span>
       </span>
-      <span className="trip-stop-main">
-        <span className="trip-stop-head">
-          <b>{stop.city}</b>
-          <small>{[dateRange(stop.from, stop.to), nights(stop.from, stop.to) ? plural(nights(stop.from, stop.to), 'night') : ''].filter(Boolean).join(' · ')}</small>
-        </span>
-        {KINDS.map((k) => {
-          const list = items.filter((i) => i.kind === k)
-          if (!list.length) return null
-          return (
-            <span key={k} className="trip-line">
-              <Icon name={KIND[k].icon} size={15} />
-              <span className="trip-names">
-                {list.map((i) => (
-                  <span key={i.id} className={`trip-name ${i.tag ?? ''} ${i.example ? 'example' : ''}`}>
-                    {i.tag && <i className={`trip-dot ${i.tag}`} role="img" aria-label={TAG_LABEL[i.tag]} />}
-                    {i.name}
-                  </span>
-                ))}
-              </span>
+      <div className="trip-stop-main">
+        <button className="trip-stop-open" onClick={onOpen}>
+          <span className="trip-stop-head">
+            <b>{stop.city}</b>
+            <small>{[dateRange(stop.from, stop.to), nights(stop.from, stop.to) ? plural(nights(stop.from, stop.to), 'night') : ''].filter(Boolean).join(' · ')}</small>
+          </span>
+          {folded && groups.length > 0 && (
+            <span className="trip-counts">
+              {groups.map(({ k, list }) => (
+                <span key={k} aria-label={plural(list.length, KIND[k].one)}>
+                  <Icon name={KIND[k].icon} size={15} /> {list.length}
+                </span>
+              ))}
             </span>
-          )
-        })}
-      </span>
-      <span className="chev">›</span>
-    </button>
+          )}
+          {!folded &&
+            groups.map(({ k, list }) => (
+              <span key={k} className="trip-line">
+                <Icon name={KIND[k].icon} size={15} />
+                <span className="trip-names">
+                  {list.map((i) => (
+                    <span key={i.id} className={`trip-name ${i.tag ?? ''} ${i.example ? 'example' : ''}`}>
+                      {i.tag && <i className={`trip-dot ${i.tag}`} role="img" aria-label={TAG_LABEL[i.tag]} />}
+                      {i.name}
+                    </span>
+                  ))}
+                </span>
+              </span>
+            ))}
+        </button>
+      </div>
+      {groups.length > 0 && (
+        <button className={`trip-fold ${folded ? '' : 'open'}`} onClick={onFold} aria-expanded={!folded} aria-label={`${folded ? 'Show' : 'Hide'} what's in ${stop.city}`}>
+          <span className="chev">›</span>
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -594,6 +608,8 @@ function TripPage({
 }) {
   const [stopId, setStopId] = useState<string | null>(null)
   const [sheet, setSheet] = useState<{ kind: 'title' } | { kind: 'stop' | 'leg'; id?: string } | null>(null)
+  // Cities folded shut on the route, remembered on this device.
+  const [folded, setFolded] = useStored<string[]>('tripFolded', [])
   const top = useRef<HTMLDivElement>(null)
   // Each page starts at its top, whatever the last one was scrolled to.
   useEffect(() => {
@@ -605,6 +621,8 @@ function TripPage({
   const open = stops.find((s) => s.id === stopId)
   const f = tripFacts(trip)
   const at = sheet?.kind !== 'title' && sheet?.id ? stops.findIndex((s) => s.id === sheet.id) : -1
+  const foldable = stops.filter((s) => s.items.length).map((s) => s.id)
+  const allFolded = foldable.every((id) => folded.includes(id))
   let n = 0
   return (
     <div className="trip" ref={top}>
@@ -638,6 +656,14 @@ function TripPage({
             </button>
           </div>
           <RouteMap stops={stops} onStop={setStopId} onLeg={(id) => setSheet({ kind: 'leg', id })} />
+          {foldable.length > 1 && (
+            <button
+              className="link inline trip-fold-all"
+              onClick={() => setFolded((all) => (allFolded ? all.filter((id) => !foldable.includes(id)) : [...new Set([...all, ...foldable])]))}
+            >
+              {allFolded ? 'Expand all' : 'Collapse all'}
+            </button>
+          )}
           <div className="trip-route">
             {stops.map((s, i) => {
               const end = isEnd(stops, i)
@@ -645,7 +671,7 @@ function TripPage({
               return (
                 <div key={s.id}>
                   {i > 0 && <LegRow prev={stops[i - 1]} stop={s} onEdit={() => setSheet({ kind: 'leg', id: s.id })} />}
-                  <StopRow stop={s} n={end ? undefined : n} onOpen={() => setStopId(s.id)} />
+                  <StopRow stop={s} n={end ? undefined : n} folded={folded.includes(s.id)} onFold={() => setFolded((all) => (all.includes(s.id) ? all.filter((x) => x !== s.id) : [...all, s.id]))} onOpen={() => setStopId(s.id)} />
                 </div>
               )
             })}
