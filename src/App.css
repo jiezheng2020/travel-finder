@@ -837,7 +837,7 @@ select.input {
 .know-name { font-size: 15px; color: var(--text); }
 .know-add { font-size: 14px; color: var(--accent); }
 .know.empty { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; }
-.know-line { display: grid; grid-template-columns: 66px 1fr; gap: 10px; font-size: 14px; line-height: 20px; }
+.know-line { display: grid; grid-template-columns: 70px 1fr; gap: 10px; font-size: 14px; line-height: 20px; }
 .know-line > b { font-size: 13px; color: var(--muted); }
 .story-group { padding: 16px 16px 0; }
 .story-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 700 18px/24px var(--serif); }

@@ -43,7 +43,7 @@ export interface CityNote {
   cover?: string
 }
 
-export const TOPICS = ['Apps', 'Stays', 'Food', 'Shopping', 'Areas', 'Transport', 'Planning', 'Other'] as const
+export const TOPICS = ['Essentials', 'Stays', 'Food', 'Shopping', 'Planning', 'Other'] as const
 export type Topic = (typeof TOPICS)[number]
 /** One takeaway: worth it, one to avoid, or just good to know (no mark). */
 export interface Point {
@@ -53,13 +53,11 @@ export interface Point {
 }
 
 export const TOPIC_HINT: Record<Topic, string> = {
-  Apps: 'e.g. Amap for maps, Meituan for food',
+  Essentials: 'e.g. Amap, Meituan, a power bank',
   Food: 'e.g. book sushi counters a month ahead',
   Stays: 'e.g. hotels near a station beat Airbnbs',
-  Areas: 'e.g. too crowded on weekend afternoons',
   Shopping: 'e.g. bring your passport for tax free',
-  Transport: 'e.g. leave an hour for the airport train',
-  Planning: 'e.g. three nights is enough',
+  Planning: 'getting around, areas and timing, e.g. leave an hour for the airport train',
   Other: 'e.g. carry some cash',
 }
 
