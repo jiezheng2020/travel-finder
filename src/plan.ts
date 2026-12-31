@@ -226,8 +226,8 @@ async function pipe(bytes: Uint8Array, stream: TransformStream<Uint8Array, Uint8
   return new Uint8Array(await new Response(out).arrayBuffer())
 }
 
-/** `1.` = compressed, `0.` = plain, for phones without CompressionStream. */
-export async function encodeShared(data: SharedPlan): Promise<string> {
+/** Any data as link-safe text. `1.` = compressed, `0.` = plain, for phones without CompressionStream. */
+export async function packLink(data: unknown): Promise<string> {
   const raw = new TextEncoder().encode(JSON.stringify(data))
   try {
     return '1.' + b64(await pipe(raw, new CompressionStream('deflate-raw') as TransformStream<Uint8Array, Uint8Array>))
@@ -236,12 +236,18 @@ export async function encodeShared(data: SharedPlan): Promise<string> {
   }
 }
 
-export async function decodeShared(code: string): Promise<SharedPlan> {
+export async function unpackLink(code: string): Promise<unknown> {
   const bytes = unb64(code.slice(2))
   const raw = code.startsWith('1.')
     ? await pipe(bytes, new DecompressionStream('deflate-raw') as TransformStream<Uint8Array, Uint8Array>)
     : bytes
-  const data = JSON.parse(new TextDecoder().decode(raw)) as SharedPlan
+  return JSON.parse(new TextDecoder().decode(raw))
+}
+
+export const encodeShared = (data: SharedPlan): Promise<string> => packLink(data)
+
+export async function decodeShared(code: string): Promise<SharedPlan> {
+  const data = (await unpackLink(code)) as SharedPlan
   if (data?.v !== 1 || !Array.isArray(data.d)) throw new Error('bad plan')
   return data
 }

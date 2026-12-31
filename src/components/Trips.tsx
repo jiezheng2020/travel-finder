@@ -1,0 +1,812 @@
+import { useContext, useEffect, useRef, useState } from 'react'
+import { NotesContext, hasCityNote, mapsSearchUrl, shortHost, type CityNotes } from '../notes'
+import { timeLabel } from '../plan'
+import { findCity, findPhotos, refreshPhotos } from '../places'
+import { useStored } from '../storage'
+import {
+  KINDS,
+  MODES,
+  MODE_LABEL,
+  TAGS,
+  TAG_LABEL,
+  cleanUrl,
+  dateRange,
+  decodeTrip,
+  duration,
+  isEnd,
+  knownCity,
+  mergeTrip,
+  newId,
+  nights,
+  plural,
+  shortDate,
+  sortItems,
+  sortStops,
+  tripFacts,
+  type ItemKind,
+  type Leg,
+  type Stop,
+  type Tag,
+  type Trip,
+  type TripItem,
+  type Trips,
+} from '../trips'
+import type { IconName } from './Icon'
+import { Icon } from './Icon'
+import { NotePhotos, PhotoPicker, dropPhotos } from './NotePhotos'
+import { NoteText } from './Notes'
+import { Photo, Thumb } from './Photo'
+import { Sheet } from './Plan'
+import { LegIcon, RouteMap } from './RouteMap'
+
+const KIND: Record<ItemKind, { icon: IconName; head: string; one: string; add: string; name: string; note: string }> = {
+  stay: { icon: 'bed', head: 'Where we stayed', one: 'stay', add: 'Add a stay', name: 'Hotel or BnB name', note: 'e.g. great onsen, 5 min to the station, tiny rooms' },
+  food: { icon: 'food', head: 'Where we ate', one: 'meal', add: 'Add a meal', name: 'Restaurant, café or bar', note: 'e.g. get the omakase, book two weeks ahead' },
+  do: { icon: 'star', head: 'What we did', one: 'thing', add: 'Add something we did', name: 'Sight, activity or shop', note: 'e.g. go for sunset, skip the gift shop' },
+}
+
+export function TagBadge({ tag }: { tag?: Tag }) {
+  return tag ? <span className={`trip-tag ${tag}`}>{TAG_LABEL[tag]}</span> : null
+}
+
+/** A delete button that asks once more before it acts. */
+function DeleteButton({ label, onDelete }: { label: string; onDelete: () => void }) {
+  const [sure, setSure] = useState(false)
+  return (
+    <button className="btn danger" onClick={() => (sure ? onDelete() : setSure(true))}>
+      {sure ? 'Tap again to delete' : label}
+    </button>
+  )
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="label city-field">
+      {label}
+      {children}
+    </label>
+  )
+}
+
+/** Leave out empty text, so a cleared box doesn't linger as "". */
+const opt = (s: string) => s.trim() || undefined
+
+// ---- Sheets ------------------------------------------------------------
+
+/** Add or change a stay, a meal or something you did. */
+function ItemSheet({ item, stop, onSave, onDelete, onClose }: { item: TripItem; stop: Stop; onSave: (i: TripItem) => void; onDelete?: () => void; onClose: () => void }) {
+  const uid = useContext(NotesContext)?.uid
+  const [d, setD] = useState(item)
+  const set = (p: Partial<TripItem>) => setD((x) => ({ ...x, ...p }))
+  const [url, setUrl] = useState(item.url ?? '')
+  const before = item.photos ?? []
+  const photos = d.photos ?? []
+  const badUrl = !!url.trim() && !cleanUrl(url)
+  // Closing without saving drops photos added in this sheet; saving drops the ones removed.
+  const close = () => {
+    dropPhotos(photos.filter((id) => !before.includes(id)), uid)
+    onClose()
+  }
+  const save = () => {
+    const name = d.name.trim()
+    if (!name || badUrl) return
+    // A renamed place needs its own pictures, not those of the old name.
+    const g = name === item.name ? d.g : undefined
+    onSave({ ...d, name, url: cleanUrl(url), note: opt(d.note ?? ''), photos: photos.length ? photos : undefined, g, example: undefined })
+    dropPhotos(before.filter((id) => !photos.includes(id)), uid)
+    onClose()
+  }
+  const k = KIND[d.kind]
+  return (
+    <Sheet title={item.name || k.add} hint={item.example ? 'This is an example. Type over it, or delete it.' : stop.city} onClose={close}>
+      <Field label="Name">
+        <input className="input" autoFocus={!item.name} placeholder={k.name} value={d.name} onChange={(e) => set({ name: e.target.value })} />
+      </Field>
+      <div className="label">Review</div>
+      <div className="chips">
+        {TAGS.map((t) => (
+          <button key={t} className={`chip tag-chip ${t} ${d.tag === t ? 'on' : ''}`} onClick={() => set({ tag: d.tag === t ? undefined : t })}>
+            {TAG_LABEL[t]}
+          </button>
+        ))}
+      </div>
+      <textarea className="input" rows={3} aria-label="Notes" placeholder={k.note} value={d.note ?? ''} onChange={(e) => set({ note: e.target.value })} />
+      <PhotoPicker ids={photos} onChange={(ids) => set({ photos: ids })} />
+      {!!d.g?.names.length && (
+        <p className="hint">
+          Also showing photos from Google.{' '}
+          <button className="link inline" onClick={() => set({ g: { id: '', names: [] } })}>
+            Wrong place? Remove them
+          </button>
+        </p>
+      )}
+      <div className="two">
+        <Field label={d.kind === 'stay' ? 'Check in' : 'Day'}>
+          <input className="input" type="date" value={d.date ?? ''} onChange={(e) => set({ date: e.target.value || undefined })} />
+        </Field>
+        {d.kind === 'stay' ? (
+          <Field label="Check out">
+            <input className="input" type="date" value={d.to ?? ''} min={d.date} onChange={(e) => set({ to: e.target.value || undefined })} />
+          </Field>
+        ) : (
+          <Field label="Time">
+            <input className="input" type="time" value={d.time ?? ''} onChange={(e) => set({ time: e.target.value || undefined })} />
+          </Field>
+        )}
+      </div>
+      <Field label="Link">
+        <input className="input" type="url" inputMode="url" placeholder={d.kind === 'stay' ? 'Booking.com, Trip.com or Airbnb' : 'Website or listing'} value={url} onChange={(e) => setUrl(e.target.value)} />
+      </Field>
+      {badUrl && <p className="error">That doesn't look like a web link.</p>}
+      <div className="row">
+        {onDelete && (
+          <DeleteButton
+            label="Delete"
+            onDelete={() => {
+              onDelete()
+              dropPhotos([...new Set([...before, ...photos])], uid)
+              onClose()
+            }}
+          />
+        )}
+        <button className="btn primary" onClick={save} disabled={!d.name.trim() || badUrl}>
+          Save
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+/** Add or change a city on the route. */
+function StopSheet({ stop, apiKey, onSave, onDelete, onClose }: { stop?: Stop; apiKey: string; onSave: (s: Stop) => void; onDelete?: () => void; onClose: () => void }) {
+  const [city, setCity] = useState(stop?.city ?? '')
+  const [from, setFrom] = useState(stop?.from ?? '')
+  const [to, setTo] = useState(stop?.to ?? '')
+  const [busy, setBusy] = useState(false)
+  const ok = !!city.trim() && !!from && !!to && to >= from
+  const save = async () => {
+    const name = city.trim()
+    let loc = name === stop?.city ? stop.loc : undefined
+    loc ??= knownCity(name)
+    if (!loc && apiKey) {
+      setBusy(true)
+      loc = await findCity(apiKey, name).catch(() => undefined)
+      setBusy(false)
+    }
+    const { loc: _old, ...rest } = stop ?? { id: newId(), items: [] }  as Partial<Stop> & Pick<Stop, 'id' | 'items'>
+    onSave({ ...rest, city: name, from, to, ...(loc ? { loc } : {}) })
+    onClose()
+  }
+  return (
+    <Sheet title={stop ? stop.city : 'Add a city'} hint="Cities are listed in date order." onClose={onClose}>
+      <Field label="City">
+        <input className="input" autoFocus={!stop} placeholder="e.g. Kyoto" value={city} onChange={(e) => setCity(e.target.value)} />
+      </Field>
+      <div className="two">
+        <Field label="Arrived">
+          <input
+            className="input"
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value)
+              if (!to || to < e.target.value) setTo(e.target.value)
+            }}
+          />
+        </Field>
+        <Field label="Left">
+          <input className="input" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+        </Field>
+      </div>
+      <div className="row">
+        {onDelete && (
+          <DeleteButton
+            label="Delete city"
+            onDelete={() => {
+              onDelete()
+              onClose()
+            }}
+          />
+        )}
+        <button className="btn primary" disabled={!ok || busy} onClick={save}>
+          {busy ? 'Finding it…' : 'Save'}
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+/** How you got from one city to the next. */
+function LegSheet({ prev, stop, onSave, onClose }: { prev: Stop; stop: Stop; onSave: (l: Leg | undefined) => void; onClose: () => void }) {
+  const [d, setD] = useState<Leg>(stop.leg ?? {})
+  const [h, setH] = useState(d.mins ? String(Math.floor(d.mins / 60)) : '')
+  const [m, setM] = useState(d.mins ? String(d.mins % 60) : '')
+  const set = (p: Partial<Leg>) => setD((x) => ({ ...x, ...p }))
+  const save = () => {
+    const mins = (Number(h) || 0) * 60 + (Number(m) || 0)
+    const l: Leg = { mode: d.mode, name: opt(d.name ?? ''), from: opt(d.from ?? ''), to: opt(d.to ?? ''), dep: d.dep, arr: d.arr, mins: mins || undefined, note: opt(d.note ?? '') }
+    onSave(Object.values(l).some(Boolean) ? l : undefined)
+    onClose()
+  }
+  const digits = (s: string) => s.replace(/\D/g, '').slice(0, 2)
+  return (
+    <Sheet title={`${prev.city} to ${stop.city}`} hint={shortDate(stop.from)} onClose={onClose}>
+      <div className="chips wrap">
+        {MODES.map((x) => (
+          <button key={x} className={`chip with-icon ${d.mode === x ? 'on' : ''}`} onClick={() => set({ mode: d.mode === x ? undefined : x })}>
+            <Icon name={x} size={15} />
+            {MODE_LABEL[x]}
+          </button>
+        ))}
+      </div>
+      <div className="two">
+        <Field label="Hours">
+          <input className="input" inputMode="numeric" placeholder="1" value={h} onChange={(e) => setH(digits(e.target.value))} />
+        </Field>
+        <Field label="Minutes">
+          <input className="input" inputMode="numeric" placeholder="35" value={m} onChange={(e) => setM(digits(e.target.value))} />
+        </Field>
+      </div>
+      <Field label="Flight or train">
+        <input className="input" placeholder="e.g. JAL511" value={d.name ?? ''} onChange={(e) => set({ name: e.target.value })} />
+      </Field>
+      <div className="two">
+        <Field label="From">
+          <input className="input" placeholder="HND" value={d.from ?? ''} onChange={(e) => set({ from: e.target.value })} />
+        </Field>
+        <Field label="To">
+          <input className="input" placeholder="CTS" value={d.to ?? ''} onChange={(e) => set({ to: e.target.value })} />
+        </Field>
+      </div>
+      <div className="two">
+        <Field label="Left at">
+          <input className="input" type="time" value={d.dep ?? ''} onChange={(e) => set({ dep: e.target.value || undefined })} />
+        </Field>
+        <Field label="Arrived at">
+          <input className="input" type="time" value={d.arr ?? ''} onChange={(e) => set({ arr: e.target.value || undefined })} />
+        </Field>
+      </div>
+      <Field label="Notes">
+        <textarea className="input" rows={2} value={d.note ?? ''} onChange={(e) => set({ note: e.target.value })} />
+      </Field>
+      <div className="row">
+        <button className="btn primary" onClick={save}>
+          Save
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+function TitleSheet({ trip, onSave, onDelete, onClose }: { trip?: Trip; onSave: (title: string) => void; onDelete?: () => void; onClose: () => void }) {
+  const [title, setTitle] = useState(trip?.title ?? '')
+  return (
+    <Sheet title={trip ? 'Edit trip' : 'New trip'} onClose={onClose}>
+      <Field label="Name">
+        <input className="input" autoFocus={!trip} placeholder="e.g. Japan 2026" value={title} onChange={(e) => setTitle(e.target.value)} />
+      </Field>
+      <div className="row">
+        {onDelete && (
+          <DeleteButton
+            label="Delete trip"
+            onDelete={() => {
+              onDelete()
+              onClose()
+            }}
+          />
+        )}
+        <button
+          className="btn primary"
+          disabled={!title.trim()}
+          onClick={() => {
+            onSave(title.trim())
+            onClose()
+          }}
+        >
+          Save
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+// ---- City page ---------------------------------------------------------
+
+function ItemRow({ item, city, apiKey, showPhotos, onEdit, onStale }: { item: TripItem; city: string; apiKey: string; showPhotos: boolean; onEdit: () => void; onStale: () => void }) {
+  const k = KIND[item.kind]
+  const google = item.g?.id && item.g.names.length ? item.g : undefined
+  const own = item.photos ?? []
+  const when =
+    item.kind === 'stay'
+      ? [dateRange(item.date, item.to), nights(item.date, item.to) ? plural(nights(item.date, item.to), 'night') : ''].filter(Boolean).join(' · ')
+      : [item.date && shortDate(item.date), timeLabel(item.time)].filter(Boolean).join(' · ')
+  const wide = item.kind === 'stay' && !own.length && google
+  return (
+    <article className={`trip-item ${item.kind} ${item.example ? 'example' : ''}`}>
+      {wide ? (
+        // Remounts with fresh photo references, so an expired one doesn't stay blank.
+        <Photo key={google.names[0]} placeId={google.id} photoNames={google.names} apiKey={apiKey} auto={showPhotos} />
+      ) : null}
+      <div className="trip-item-row">
+        {!wide &&
+          (own.length ? (
+            <NotePhotos ids={[own[0]]} />
+          ) : google && showPhotos ? (
+            <button className="trip-thumb" onClick={onEdit} aria-label={`Edit ${item.name}`}>
+              <Thumb key={google.names[0]} className="trip-thumb-img" placeId={google.id} photoName={google.names[0]} apiKey={apiKey} onBad={onStale} />
+            </button>
+          ) : (
+            <button className="trip-thumb icon" onClick={onEdit} aria-label={`Edit ${item.name}`}>
+              <Icon name={k.icon} size={22} />
+            </button>
+          ))}
+        <div className="trip-item-main">
+          <button className="trip-item-head" onClick={onEdit}>
+            <b>{item.name}</b>
+            {item.example && <span className="trip-example">Example</span>}
+          </button>
+          {when && <small>{when}</small>}
+          {(item.tag || item.note) && (
+            <span className="trip-review" onClick={onEdit}>
+              <TagBadge tag={item.tag} />
+              {item.note && (
+                <span className="note-text">
+                  <NoteText text={item.note} />
+                </span>
+              )}
+            </span>
+          )}
+          <span className="gb-links">
+            {!item.tag && !item.note && (
+              <button className="link" onClick={onEdit}>
+                + Review
+              </button>
+            )}
+            {item.url && (
+              <a href={item.url} target="_blank" rel="noreferrer">
+                {shortHost(item.url)} ↗
+              </a>
+            )}
+            {!item.example && (
+              <a href={mapsSearchUrl(item.name, city)} target="_blank" rel="noreferrer">
+                Maps ↗
+              </a>
+            )}
+          </span>
+        </div>
+      </div>
+      {own.length > 1 && <NotePhotos ids={own.slice(1)} />}
+    </article>
+  )
+}
+
+/** Airbnb homes aren't on Google, so a search by name would show some other place. */
+const onGoogle = (i: TripItem) => !i.example && !/airbnb/i.test(`${i.name} ${i.url ?? ''}`)
+
+function StopPage({
+  stop,
+  cityNotes,
+  apiKey,
+  showPhotos,
+  onBack,
+  onEdit,
+  setItems,
+}: {
+  stop: Stop
+  cityNotes: CityNotes
+  apiKey: string
+  showPhotos: boolean
+  onBack: () => void
+  onEdit: () => void
+  setItems: (f: (items: TripItem[]) => TripItem[]) => void
+}) {
+  const ctx = useContext(NotesContext)
+  const [editing, setEditing] = useState<{ item: TripItem; isNew: boolean } | null>(null)
+  const items = sortItems(stop.items)
+  const cn = cityNotes[stop.city]
+  const setPhotos = (id: string, g: TripItem['g']) => setItems((all) => all.map((i) => (i.id === id ? { ...i, g } : i)))
+
+  // Look up photos once per place, by name; the answer is kept with the trip.
+  const asked = useRef(new Set<string>())
+  const todo = showPhotos && apiKey ? stop.items.filter((i) => !i.g && onGoogle(i)) : []
+  const todoKey = todo.map((i) => i.id + i.name).join()
+  useEffect(() => {
+    for (const i of todo) {
+      const key = i.id + i.name
+      if (asked.current.has(key)) continue
+      asked.current.add(key)
+      findPhotos(apiKey, `${i.name}, ${stop.city}`, stop.loc)
+        .then((g) => setItems((all) => all.map((x) => (x.id === i.id && x.name === i.name && !x.g ? { ...x, g } : x))))
+        .catch(() => {
+          /* offline or out of quota: tried again next time the city is opened */
+        })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todoKey, apiKey])
+  /** Google's photo references expire; ask for new ones, once per visit. */
+  const refresh = (i: TripItem) => {
+    if (!i.g?.id || asked.current.has('r' + i.id)) return
+    asked.current.add('r' + i.id)
+    const id = i.g.id
+    refreshPhotos(apiKey, id)
+      .then((names) => setPhotos(i.id, { id, names }))
+      .catch(() => {})
+  }
+
+  return (
+    <div className="trip-stop">
+      <button className="link back" onClick={onBack}>
+        ‹ Route
+      </button>
+      <div className="trip-head">
+        <div>
+          <h2 className="city-title">{stop.city}</h2>
+          <small>{[dateRange(stop.from, stop.to), nights(stop.from, stop.to) ? plural(nights(stop.from, stop.to), 'night') : ''].filter(Boolean).join(' · ')}</small>
+        </div>
+        <button className="btn small" onClick={onEdit}>
+          Edit
+        </button>
+      </div>
+      {KINDS.map((kind) => {
+        const list = items.filter((i) => i.kind === kind)
+        return (
+          <section key={kind} className="trip-section">
+            <h3>{KIND[kind].head}</h3>
+            {list.map((i) => (
+              <ItemRow
+                key={i.id}
+                item={i}
+                city={stop.city}
+                apiKey={apiKey}
+                showPhotos={showPhotos}
+                onEdit={() => setEditing({ item: i, isNew: false })}
+                onStale={() => refresh(i)}
+              />
+            ))}
+            <button className="link gb-add" onClick={() => setEditing({ item: { id: newId(), kind, name: '', date: stop.from, ...(kind === 'stay' ? { to: stop.to } : {}) }, isNew: true })}>
+              + {KIND[kind].add}
+            </button>
+          </section>
+        )
+      })}
+      <section className="trip-section">
+        <h3>{stop.city} notes</h3>
+        {hasCityNote(cn) ? (
+          <button className="gb-tips" onClick={() => ctx?.openCity(stop.city)}>
+            {(
+              [
+                ['do', '✓', cn!.do],
+                ['dont', '✕', cn!.dont],
+                ['', '·', cn!.tips],
+              ] as const
+            ).map(
+              ([c, mark, text]) =>
+                text && (
+                  <span key={mark} className={`gb-tip ${c}`}>
+                    <i>{mark}</i>
+                    <span className="note-text">{text}</span>
+                  </span>
+                ),
+            )}
+            <small className="link">Edit</small>
+          </button>
+        ) : (
+          <button className="link gb-add" onClick={() => ctx?.openCity(stop.city)}>
+            + What to do, what to skip, tips
+          </button>
+        )}
+      </section>
+      {editing && (
+        <ItemSheet
+          key={editing.item.id}
+          item={editing.item}
+          stop={stop}
+          onSave={(i) => setItems((all) => (all.some((x) => x.id === i.id) ? all.map((x) => (x.id === i.id ? i : x)) : [...all, i]))}
+          onDelete={editing.isNew ? undefined : () => setItems((all) => all.filter((x) => x.id !== editing.item.id))}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+const stopPhotos = (stops: Stop[]) => stops.flatMap((s) => s.items.flatMap((i) => i.photos ?? []))
+
+// ---- Trip page ---------------------------------------------------------
+
+function LegRow({ prev, stop, onEdit }: { prev: Stop; stop: Stop; onEdit: () => void }) {
+  const l = stop.leg
+  const ends = [l?.from, l?.to].filter(Boolean).join(' → ')
+  const times = [timeLabel(l?.dep), timeLabel(l?.arr)].filter(Boolean).join(' – ')
+  return (
+    <button className={`trip-leg ${l?.mode ?? 'none'}`} onClick={onEdit} aria-label={`${prev.city} to ${stop.city}`}>
+      <span className="trip-rail">
+        <span className="trip-mode">
+          <LegIcon mode={l?.mode} size={15} />
+        </span>
+      </span>
+      {l ? (
+        <span className="trip-leg-text">
+          <b>{[l.mode && MODE_LABEL[l.mode], duration(l.mins)].filter(Boolean).join(' · ') || 'Travel'}</b>
+          <small>{[l.name, ends, times].filter(Boolean).join(' · ')}</small>
+          {l.note && <small>{l.note}</small>}
+        </span>
+      ) : (
+        <span className="trip-leg-text">
+          <span className="link inline">+ How did you get there?</span>
+        </span>
+      )}
+    </button>
+  )
+}
+
+function StopRow({ stop, n, onOpen }: { stop: Stop; n?: number; onOpen: () => void }) {
+  const items = sortItems(stop.items)
+  return (
+    <button className={`trip-stop-row ${n ? '' : 'end'}`} onClick={onOpen}>
+      <span className="trip-rail">
+        <span className="trip-num">{n ?? ''}</span>
+      </span>
+      <span className="trip-stop-main">
+        <span className="trip-stop-head">
+          <b>{stop.city}</b>
+          <small>{[dateRange(stop.from, stop.to), nights(stop.from, stop.to) ? plural(nights(stop.from, stop.to), 'night') : ''].filter(Boolean).join(' · ')}</small>
+        </span>
+        {KINDS.map((k) => {
+          const list = items.filter((i) => i.kind === k)
+          if (!list.length) return null
+          return (
+            <span key={k} className="trip-line">
+              <Icon name={KIND[k].icon} size={15} />
+              <span className="trip-names">
+                {list.map((i) => (
+                  <span key={i.id} className={`trip-name ${i.tag ?? ''} ${i.example ? 'example' : ''}`}>
+                    {i.tag && <i className={`trip-dot ${i.tag}`} role="img" aria-label={TAG_LABEL[i.tag]} />}
+                    {i.name}
+                  </span>
+                ))}
+              </span>
+            </span>
+          )
+        })}
+      </span>
+      <span className="chev">›</span>
+    </button>
+  )
+}
+
+function TripPage({
+  trip,
+  setTrip,
+  onDelete,
+  onBack,
+  cityNotes,
+  apiKey,
+  showPhotos,
+}: {
+  trip: Trip
+  setTrip: (f: (t: Trip) => Trip) => void
+  onDelete: () => void
+  onBack: () => void
+  cityNotes: CityNotes
+  apiKey: string
+  showPhotos: boolean
+}) {
+  const [stopId, setStopId] = useState<string | null>(null)
+  const [sheet, setSheet] = useState<{ kind: 'title' } | { kind: 'stop' | 'leg'; id?: string } | null>(null)
+  const top = useRef<HTMLDivElement>(null)
+  // Each page starts at its top, whatever the last one was scrolled to.
+  useEffect(() => {
+    top.current?.closest('main')?.scrollTo(0, 0)
+  }, [stopId])
+  const uid = useContext(NotesContext)?.uid
+  const { stops } = trip
+  const setStop = (id: string, f: (s: Stop) => Stop) => setTrip((t) => ({ ...t, stops: sortStops(t.stops.map((s) => (s.id === id ? f(s) : s))) }))
+  const open = stops.find((s) => s.id === stopId)
+  const f = tripFacts(trip)
+  const at = sheet?.kind !== 'title' && sheet?.id ? stops.findIndex((s) => s.id === sheet.id) : -1
+  let n = 0
+  return (
+    <div className="trip" ref={top}>
+      {open ? (
+        <StopPage
+          key={open.id}
+          stop={open}
+          cityNotes={cityNotes}
+          apiKey={apiKey}
+          showPhotos={showPhotos}
+          onBack={() => setStopId(null)}
+          onEdit={() => setSheet({ kind: 'stop', id: open.id })}
+          setItems={(g) => setStop(open.id, (s) => ({ ...s, items: g(s.items) }))}
+        />
+      ) : (
+        <>
+          <button className="link back" onClick={onBack}>
+            ‹ All trips
+          </button>
+          <div className="trip-head">
+            <div>
+              <h2 className="city-title">{trip.title}</h2>
+              <small>
+                {stops.length
+                  ? [dateRange(f.from, f.to), plural(f.cities, 'city', 'cities'), plural(f.nights, 'night'), f.flights ? plural(f.flights, 'flight') : ''].filter(Boolean).join(' · ')
+                  : 'No cities yet'}
+              </small>
+            </div>
+            <button className="btn small" onClick={() => setSheet({ kind: 'title' })}>
+              Edit
+            </button>
+          </div>
+          <RouteMap stops={stops} onStop={setStopId} onLeg={(id) => setSheet({ kind: 'leg', id })} />
+          <div className="trip-route">
+            {stops.map((s, i) => {
+              const end = isEnd(stops, i)
+              if (!end) n++
+              return (
+                <div key={s.id}>
+                  {i > 0 && <LegRow prev={stops[i - 1]} stop={s} onEdit={() => setSheet({ kind: 'leg', id: s.id })} />}
+                  <StopRow stop={s} n={end ? undefined : n} onOpen={() => setStopId(s.id)} />
+                </div>
+              )
+            })}
+          </div>
+          <button className="link gb-add" onClick={() => setSheet({ kind: 'stop' })}>
+            + Add a city
+          </button>
+        </>
+      )}
+      {sheet?.kind === 'title' && <TitleSheet trip={trip} onSave={(title) => setTrip((t) => ({ ...t, title }))} onDelete={onDelete} onClose={() => setSheet(null)} />}
+      {sheet?.kind === 'stop' && (
+        <StopSheet
+          stop={stops[at]}
+          apiKey={apiKey}
+          onSave={(s) => (stops[at] ? setStop(s.id, () => s) : setTrip((t) => ({ ...t, stops: sortStops([...t.stops, s]) })))}
+          onDelete={
+            stops[at] &&
+            (() => {
+              setStopId(null)
+              dropPhotos(stopPhotos([stops[at]]), uid)
+              setTrip((t) => ({ ...t, stops: t.stops.filter((s) => s.id !== stops[at].id) }))
+            })
+          }
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet?.kind === 'leg' && at > 0 && <LegSheet prev={stops[at - 1]} stop={stops[at]} onSave={(leg) => setStop(stops[at].id, (s) => ({ ...s, leg }))} onClose={() => setSheet(null)} />}
+    </div>
+  )
+}
+
+// ---- Trips list --------------------------------------------------------
+
+/** Paste a trip link; also how a trip link opened elsewhere gets into the home-screen app. */
+function PasteSheet({ onAdd, onClose }: { onAdd: (t: Trip) => void; onClose: () => void }) {
+  const [text, setText] = useState('')
+  const [bad, setBad] = useState(false)
+  return (
+    <Sheet title="Add from a link" hint="Paste a trip link you were sent." onClose={onClose}>
+      <textarea className="input" rows={3} autoFocus aria-label="Trip link" value={text} onChange={(e) => (setText(e.target.value), setBad(false))} />
+      {bad && <p className="error">That isn't a complete trip link. Copy the whole link and try again.</p>}
+      <div className="row">
+        <button
+          className="btn primary"
+          disabled={!text.trim()}
+          onClick={() =>
+            decodeTrip(text)
+              .then((t) => {
+                onAdd(t)
+                onClose()
+              })
+              .catch(() => setBad(true))
+          }
+        >
+          Add trip
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+/** Saved > Trips. */
+export function TripsView({
+  trips,
+  setTrips,
+  cityNotes,
+  apiKey,
+  showPhotos,
+}: {
+  trips: Trips
+  setTrips: (f: (t: Trips) => Trips) => void
+  cityNotes: CityNotes
+  apiKey: string
+  showPhotos: boolean
+}) {
+  const uid = useContext(NotesContext)?.uid
+  const [openId, setOpenId] = useStored<string | null>('tripOpen', null)
+  const [sheet, setSheet] = useState<'new' | 'paste' | null>(null)
+  const trip = openId ? trips[openId] : undefined
+  if (trip)
+    return (
+      <TripPage
+        key={trip.id}
+        trip={trip}
+        setTrip={(f) => setTrips((all) => (all[trip.id] ? { ...all, [trip.id]: f(all[trip.id]) } : all))}
+        onDelete={() => {
+          setOpenId(null)
+          dropPhotos(stopPhotos(trip.stops), uid)
+          setTrips((all) => {
+            const { [trip.id]: _gone, ...rest } = all
+            return rest
+          })
+        }}
+        onBack={() => setOpenId(null)}
+        cityNotes={cityNotes}
+        apiKey={apiKey}
+        showPhotos={showPhotos}
+      />
+    )
+  const list = Object.values(trips).sort((a, b) => (b.stops[0]?.from ?? '9').localeCompare(a.stops[0]?.from ?? '9'))
+  return (
+    <div className="trips">
+      {list.length === 0 && <p className="hint">Keep the trips you took: the route, where you stayed, what you ate, and what to skip next time.</p>}
+      {list.map((t) => {
+        const f = tripFacts(t)
+        return (
+          <button key={t.id} className="trip-card" onClick={() => setOpenId(t.id)}>
+            <RouteMap stops={t.stops} small />
+            <span>
+              <b>{t.title}</b>
+              <small>{t.stops.length ? [dateRange(f.from, f.to), plural(f.cities, 'city', 'cities'), plural(f.nights, 'night')].join(' · ') : 'No cities yet'}</small>
+            </span>
+          </button>
+        )
+      })}
+      <div className="trips-add">
+        <button className="link gb-add" onClick={() => setSheet('new')}>
+          + New trip
+        </button>
+        <button className="link gb-add" onClick={() => setSheet('paste')}>
+          Add from a link
+        </button>
+      </div>
+      {sheet === 'new' && (
+        <TitleSheet
+          onSave={(title) => {
+            const id = newId()
+            setTrips((all) => ({ ...all, [id]: { id, title, stops: [] } }))
+            setOpenId(id)
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet === 'paste' && (
+        <PasteSheet
+          onAdd={(t) => {
+            setTrips((all) => mergeTrip(all, t).trips)
+            setOpenId(t.id)
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Asks before adding the trip in a link that was just opened. */
+export function AddTripSheet({ trip, trips, onAdd, onClose }: { trip: Trip; trips: Trips; onAdd: () => void; onClose: () => void }) {
+  const have = trips[trip.id]
+  const { added } = mergeTrip(trips, trip)
+  return (
+    <Sheet
+      title={trip.title}
+      hint={have ? (added ? `Adds ${plural(added, 'new city', 'new cities')} to this trip. Your edits stay as they are.` : 'You already have this trip.') : trip.stops.map((s) => s.city).join(', ')}
+      onClose={onClose}
+    >
+      <div className="row">
+        <button className="btn primary" onClick={onAdd}>
+          {have && !added ? 'Open it' : 'Add to my trips'}
+        </button>
+      </div>
+    </Sheet>
+  )
+}

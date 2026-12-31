@@ -368,3 +368,33 @@ export async function photoPublicUrl(photoName: string, apiKey: string, width = 
     return undefined
   }
 }
+
+/**
+ * Google's photos of a place by name, e.g. a hotel or restaurant from a trip.
+ * One Text Search request, asking only for the fields needed.
+ */
+export async function findPhotos(apiKey: string, query: string, near?: LatLng): Promise<{ id: string; names: string[] }> {
+  const body: Record<string, unknown> = { textQuery: query, pageSize: 1, languageCode: 'en' }
+  if (near) body.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 50000 } }
+  const json = await call('places:searchText', apiKey, 'places.id,places.photos', body)
+  const p = json.places?.[0]
+  return { id: p?.id ?? '', names: (p?.photos ?? []).slice(0, 5).map((x) => x.name) }
+}
+
+/** Fresh photo references for a place: Google's references stop working after a while. */
+export async function refreshPhotos(apiKey: string, placeId: string): Promise<string[]> {
+  if (!canUse('lookup')) throw new LimitError('lookup')
+  bumpUsage('lookup')
+  const res = await fetch(`${BASE}/places/${encodeURIComponent(placeId)}`, {
+    headers: { 'X-Goog-Api-Key': apiKey, 'X-Goog-FieldMask': 'photos' },
+  })
+  if (!res.ok) throw new Error(`Google Places error ${res.status}`)
+  return (((await res.json()) as ApiPlace).photos ?? []).slice(0, 5).map((x) => x.name)
+}
+
+/** Where a city is, for putting it on the route map. One Text Search request. */
+export async function findCity(apiKey: string, name: string): Promise<LatLng | undefined> {
+  const json = await call('places:searchText', apiKey, 'places.location', { textQuery: name, pageSize: 1, languageCode: 'en' })
+  const l = json.places?.[0]?.location
+  return l && { lat: l.latitude, lng: l.longitude }
+}

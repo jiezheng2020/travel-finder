@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { cloudEnabled, firebaseConfig, useEmulator } from './firebaseConfig'
 import { EMPTY_PLAN, type Plan } from './plan'
 import type { CityNotes, PlaceNotes } from './notes'
+import type { Trips } from './trips'
 import type { Place } from './types'
 import { confirmSent, setAccountUsage, setUsageFlusher, takePending, type Counts } from './usage'
 
@@ -20,6 +21,8 @@ interface CloudDoc {
   notes: PlaceNotes
   /** Your notes on cities, by city name */
   cityNotes: CityNotes
+  /** Trips you took, by id */
+  trips: Trips
 }
 
 const hasPlan = (p: Plan | undefined): p is Plan => !!p && (!!p.start || Object.keys(p.days ?? {}).length > 0)
@@ -97,6 +100,7 @@ interface Local extends CloudDoc {
   setPlan: (p: Plan) => void
   setNotes: (n: PlaceNotes) => void
   setCityNotes: (n: CityNotes) => void
+  setTrips: (t: Trips) => void
 }
 
 /**
@@ -175,6 +179,7 @@ export function useCloudSync(local: Local) {
               // Notes from both sides; the account's copy wins for a place or city on both.
               notes: { ...l.notes, ...remote?.notes },
               cityNotes: { ...l.cityNotes, ...remote?.cityNotes },
+              trips: { ...l.trips, ...remote?.trips },
             }
             ready.current = true
             setLoaded(true)
@@ -188,6 +193,7 @@ export function useCloudSync(local: Local) {
               plan: remote?.plan ?? EMPTY_PLAN,
               notes: remote?.notes ?? {},
               cityNotes: remote?.cityNotes ?? {},
+              trips: remote?.trips ?? {},
             }
           }
           next = clean(next)
@@ -201,6 +207,7 @@ export function useCloudSync(local: Local) {
                 plan: remote.plan ?? EMPTY_PLAN,
                 notes: remote.notes ?? {},
                 cityNotes: remote.cityNotes ?? {},
+                trips: remote.trips ?? {},
               })
             : null
           lastCloud.current = remoteDoc
@@ -212,6 +219,7 @@ export function useCloudSync(local: Local) {
           if (!same(next.plan, clean(l.plan))) l.setPlan(next.plan)
           if (!same(next.notes, clean(l.notes))) l.setNotes(next.notes)
           if (!same(next.cityNotes, clean(l.cityNotes))) l.setCityNotes(next.cityNotes)
+          if (!same(next.trips, clean(l.trips))) l.setTrips(next.trips)
           if (same(next, remoteDoc)) setStatus('synced')
           else dirty.current = true // the device -> cloud effect below uploads the merge
           setTick((n) => n + 1)
@@ -260,10 +268,10 @@ export function useCloudSync(local: Local) {
   }, [user])
 
   // Device -> cloud.
-  const { saved, apiKey, showPhotos, seen, skipped, plan, notes, cityNotes } = local
+  const { saved, apiKey, showPhotos, seen, skipped, plan, notes, cityNotes, trips } = local
   useEffect(() => {
     if (!user || !ready.current) return
-    const mine = clean({ saved, apiKey, showPhotos, seen, skipped, plan, notes, cityNotes })
+    const mine = clean({ saved, apiKey, showPhotos, seen, skipped, plan, notes, cityNotes, trips })
     if (same(mine, lastCloud.current)) {
       dirty.current = false
       return
@@ -290,7 +298,7 @@ export function useCloudSync(local: Local) {
     }, 600)
     return () => clearTimeout(t)
     // `tick` makes the upload run once the first snapshot has been merged.
-  }, [user, saved, apiKey, showPhotos, seen, skipped, plan, notes, cityNotes, tick])
+  }, [user, saved, apiKey, showPhotos, seen, skipped, plan, notes, cityNotes, trips, tick])
 
   const run = useCallback(async (f: (x: Awaited<ReturnType<typeof fb>>) => Promise<unknown>) => {
     setError('')

@@ -21,6 +21,8 @@ import { OpenFilter } from './components/OpenFilter'
 import { useCloudSync } from './sync'
 import { CitiesView, CityNoteCard, CityNoteSheet, NoteSheet } from './components/Notes'
 import { NotesContext, hasNote, makeNote, today, type CityNotes, type PlaceNotes } from './notes'
+import { AddTripSheet, TripsView } from './components/Trips'
+import { TRIP_HASH, decodeTrip, mergeTrip, type Trip, type Trips } from './trips'
 import { CATEGORIES, type Category, type LatLng, type Place } from './types'
 
 type Tab = Category | 'saved' | 'map'
@@ -89,10 +91,23 @@ export default function App() {
   const [savedCity, setSavedCity] = useState('all')
   // One filter for the lists and the map: open now, or open at a day and time. Not remembered between visits.
   const [openWhen, setOpenWhen] = useState<OpenWhen | null>(null)
-  const [savedView, setSavedView] = useStored<'places' | 'plan' | 'notes'>('savedView', 'places')
+  const [savedView, setSavedView] = useStored<'places' | 'plan' | 'trips' | 'notes'>('savedView', 'places')
   // Your notes on places and cities. Kept apart from Saved, so un-hearting a place keeps its note.
   const [notes, setNotes] = useStored<PlaceNotes>('notes', {})
   const [cityNotes, setCityNotes] = useStored<CityNotes>('cityNotes', {})
+  const [trips, setTrips] = useStored<Trips>('trips', {})
+  // A trip link that was opened: asked about once you are signed in.
+  const [incoming, setIncoming] = useState<Trip | null>(null)
+  useEffect(() => {
+    if (location.hash.startsWith(TRIP_HASH))
+      decodeTrip(location.hash)
+        .then(setIncoming)
+        .catch(() => setError('That trip link is incomplete. Copy the whole link and try again.'))
+  }, [])
+  const clearTripLink = () => {
+    history.replaceState(null, '', location.pathname + location.search)
+    setIncoming(null)
+  }
   const [noting, setNoting] = useState<{ place: Place; city?: string; kind?: 'stay' } | null>(null)
   const [cityNoting, setCityNoting] = useState<string | null>(null)
   const [plan, setPlan] = useStored<Plan>('plan', EMPTY_PLAN)
@@ -128,6 +143,8 @@ export default function App() {
     setNotes,
     cityNotes,
     setCityNotes,
+    trips,
+    setTrips,
   })
 
   const [guest, setGuest] = useStored('guest', false)
@@ -427,6 +444,8 @@ export default function App() {
               ? 'Explore'
               : tab === 'saved' && savedView === 'plan' && tripDays(plan).length > 0
                 ? `${tripDays(plan).length} days`
+                : tab === 'saved' && savedView === 'trips'
+                ? `${Object.keys(trips).length} ${Object.keys(trips).length === 1 ? 'trip' : 'trips'}`
                 : tab === 'saved'
                 ? `${saved.length} ${saved.length === 1 ? 'place' : 'places'}`
                 : lastReq[tab].mode === 'area' && lastReq[tab].areaName
@@ -561,12 +580,17 @@ export default function App() {
               <button className={savedView === 'plan' ? 'on' : ''} onClick={() => setSavedView('plan')}>
                 Plan
               </button>
+              <button className={savedView === 'trips' ? 'on' : ''} onClick={() => setSavedView('trips')}>
+                Trips
+              </button>
               <button className={savedView === 'notes' ? 'on' : ''} onClick={() => setSavedView('notes')}>
                 Cities
               </button>
             </div>
             {savedView === 'plan' ? (
               <PlanView plan={plan} setPlan={setPlan} saved={saved} onShowOnMap={showOnMap} apiKey={apiKey} />
+            ) : savedView === 'trips' ? (
+              <TripsView key={incoming ? 'in' : ''} trips={trips} setTrips={setTrips} cityNotes={cityNotes} apiKey={apiKey} showPhotos={showPhotos} />
             ) : savedView === 'notes' ? (
               <CitiesView
                 notes={notes}
@@ -771,6 +795,20 @@ export default function App() {
             })
           }
           onClose={() => setCityNoting(null)}
+        />
+      )}
+      {incoming && (
+        <AddTripSheet
+          trip={incoming}
+          trips={trips}
+          onAdd={() => {
+            setTrips((all) => mergeTrip(all, incoming).trips)
+            localStorage.setItem('tripOpen', JSON.stringify(incoming.id))
+            setSavedView('trips')
+            setTab('saved')
+            clearTripLink()
+          }}
+          onClose={clearTripLink}
         />
       )}
       {planning && <AddToDay place={planning} plan={plan} setPlan={setPlan} onClose={() => setPlanning(null)} />}

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export type IconName = 'food' | 'shop' | 'map' | 'heart' | 'gear' | 'key' | 'close' | 'pin' | 'undo' | 'dots' | 'cup' | 'share' | 'check' | 'calendar' | 'plus' | 'note'
+export type IconName = 'food' | 'shop' | 'map' | 'heart' | 'gear' | 'key' | 'close' | 'pin' | 'undo' | 'dots' | 'cup' | 'share' | 'check' | 'calendar' | 'plus' | 'note' | 'bed' | 'star' | 'plane' | 'train' | 'bus' | 'car' | 'ferry' | 'walk'
 
 const PATHS: Record<IconName, ReactNode> = {
   // Bowl with chopsticks
@@ -88,6 +88,24 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="19" cy="12" r="1.4" fill="currentColor" />
     </>
   ),
+  bed: <path d="M3 19v-13M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6M7 13.2a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z" />,
+  star: <path d="m12 4 2.4 5 5.6.8-4 3.9 1 5.5-5-2.6-5 2.6 1-5.5-4-3.9 5.6-.8L12 4Z" />,
+  plane: <path d="M10.5 13.5 3 11l1.5-1.5 7 .5 4.7-4.7c1-1 2.8-1.5 3.5-.8s.2 2.500-.8 3.500L14.200 12.700l.5 7L13.200 21.200l-2.700-7.700Zm0 0L7 17l.5 2.500L6.500 20.500 5 18.200 2.800 16.800l1-1 2.500.5" />,
+  train: (
+    <>
+      <rect x="6" y="3.5" width="12" height="13.500" rx="3" />
+      <path d="M6 11h12M9.500 6.500h5M9 14h.01M15 14h.01M8.500 17 6 21M15.500 17l2.500 4" />
+    </>
+  ),
+  bus: (
+    <>
+      <rect x="4.500" y="4.500" width="15" height="13" rx="2" />
+      <path d="M4.500 11.500h15M7 17.500v2.500M17 17.500v2.500M8 14.500h.01M16 14.500h.01" />
+    </>
+  ),
+  car: <path d="M4 16v-4l2-5.500h12l2 5.500v4H4Zm0-4h16M6.500 16v2.500M17.500 16v2.500M7.500 14h.01M16.500 14h.01" />,
+  ferry: <path d="M4 13h16l-2.500 5h-11L4 13Zm3 0V8.500h10V13M12 8.500V5M3 21c1.500 0 1.500-1 3-1s1.500 1 3 1 1.500-1 3-1 1.500 1 3 1 1.500-1 3-1 1.500 1 3 1" />,
+  walk: <path d="M13 5.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3ZM12.500 8.500l-1 6 3.500 2.500 1 4.500M11.500 14.500 8.500 21M12.500 8.500 9 10.500 8 13.500M12.500 8.500l2.500 3 3 .5" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
 }
 

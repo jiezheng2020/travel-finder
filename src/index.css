@@ -9,6 +9,8 @@
   --accent: #b8301c;
   --accent-fill: #b8301c;
   --accent-soft: #f3e2d3;
+  --rm-sea: #dfe5e1;
+  --rm-coast: #c9bfa9;
   --navy: #2b4a7a;
   --green: #2f6b3a;
   --red: #a3261a;
@@ -29,6 +31,8 @@
     --accent: #ee7a63;
     --accent-fill: #b8301c;
     --accent-soft: #3a211b;
+    --rm-sea: #1c2426;
+    --rm-coast: #4a4238;
     --navy: #3d63a0;
     --green: #7fc98b;
     --red: #f08a7c;

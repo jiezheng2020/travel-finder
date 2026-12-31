@@ -1,0 +1,180 @@
+import type { LatLng } from './types'
+import { packLink, unpackLink } from './plan'
+
+/**
+ * Trips you took: a route of cities, how you got from one to the next, and in
+ * each city where you stayed, what you ate and what you did.
+ */
+export type Mode = 'plane' | 'train' | 'bus' | 'car' | 'ferry' | 'walk'
+export const MODES: Mode[] = ['plane', 'train', 'bus', 'car', 'ferry', 'walk']
+export const MODE_LABEL: Record<Mode, string> = {
+  plane: 'Flight',
+  train: 'Train',
+  bus: 'Bus',
+  car: 'Car',
+  ferry: 'Ferry',
+  walk: 'Walk',
+}
+
+/** How you got to a city from the one before it. */
+export interface Leg {
+  mode?: Mode
+  /** Flight or train, e.g. "JAL511" */
+  name?: string
+  /** e.g. "HND" and "CTS" */
+  from?: string
+  to?: string
+  /** Local times, "HH:MM" */
+  dep?: string
+  arr?: string
+  /** Travel time in minutes. Kept apart from the clock times because of time zones. */
+  mins?: number
+  note?: string
+}
+
+export type ItemKind = 'stay' | 'food' | 'do'
+export const KINDS: ItemKind[] = ['stay', 'food', 'do']
+
+export type Tag = 'loved' | 'fine' | 'skip'
+export const TAGS: Tag[] = ['loved', 'fine', 'skip']
+export const TAG_LABEL: Record<Tag, string> = { loved: 'Loved', fine: 'Fine', skip: 'Skip' }
+
+/** A stay, a meal or something you did, with your review. */
+export interface TripItem {
+  id: string
+  kind: ItemKind
+  name: string
+  /** YYYY-MM-DD; check-in day for a stay */
+  date?: string
+  /** Check-out day, for a stay */
+  to?: string
+  /** "HH:MM" */
+  time?: string
+  url?: string
+  tag?: Tag
+  note?: string
+  /** Your own photos, by id (see photos.ts) */
+  photos?: string[]
+  /** Matching Google place and its photos. An empty id means: looked, or don't look. */
+  g?: { id: string; names: string[] }
+  /** Example entry, there to show the layout until it is replaced */
+  example?: boolean
+}
+
+export interface Stop {
+  id: string
+  city: string
+  /** Missing when the city could not be placed on the map */
+  loc?: LatLng
+  from: string
+  to: string
+  leg?: Leg
+  items: TripItem[]
+}
+
+export interface Trip {
+  id: string
+  title: string
+  stops: Stop[]
+}
+export type Trips = Record<string, Trip>
+
+export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
+
+const utc = (d: string) => Date.parse(d + 'T00:00:00Z')
+export const nights = (from?: string, to?: string) => (from && to ? Math.max(0, Math.round((utc(to) - utc(from)) / 86400000)) : 0)
+
+const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Date(utc(d)).toLocaleDateString('en-US', { ...o, timeZone: 'UTC' })
+export const shortDate = (d: string) => fmt(d, { month: 'short', day: 'numeric' })
+/** "Dec 9 – 14", or "Dec 30 – Jan 2" */
+export function dateRange(from?: string, to?: string): string {
+  if (!from) return ''
+  if (!to || to === from) return shortDate(from)
+  return `${shortDate(from)} – ${from.slice(0, 7) === to.slice(0, 7) ? Number(to.slice(8)) : shortDate(to)}`
+}
+
+/** 95 as "1h 35m" */
+export function duration(m?: number): string {
+  if (!m) return ''
+  const h = Math.floor(m / 60)
+  return [h && `${h}h`, m % 60 && `${m % 60}m`].filter(Boolean).join(' ')
+}
+
+/** Cities in the order you were there. */
+export const sortStops = (s: Stop[]) => [...s].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to))
+const itemKey = (i: TripItem) => `${i.date ?? '9'} ${i.time ?? '~'}`
+export const sortItems = (s: TripItem[]) => [...s].sort((a, b) => itemKey(a).localeCompare(itemKey(b)))
+
+/** A place you only set off from or left for: no nights there and nothing recorded. */
+const passing = (s: Stop) => nights(s.from, s.to) === 0 && s.items.length === 0
+/** The first or last city, when it is only where the trip came from or went on to. */
+export const isEnd = (stops: Stop[], i: number) => stops.length > 1 && (i === 0 || i === stops.length - 1) && passing(stops[i])
+
+export function tripFacts(t: Trip) {
+  const real = t.stops.filter((_, i) => !isEnd(t.stops, i))
+  const flights = t.stops.filter((s) => s.leg?.mode === 'plane').length
+  const from = t.stops[0]?.from
+  const to = t.stops.reduce((m, s) => (s.to > m ? s.to : m), '')
+  const n = real.reduce((sum, s) => sum + nights(s.from, s.to), 0)
+  return { from, to, cities: new Set(real.map((s) => s.city)).size, nights: n, flights }
+}
+
+export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
+
+/** Full address for a link typed or pasted without its https://. Anything that isn't a web address is dropped. */
+export function cleanUrl(s: string): string | undefined {
+  const t = s.trim()
+  if (!t) return undefined
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Where common cities are, so adding one needs no lookup. */
+const KNOWN: Record<string, [number, number]> = {
+  tokyo: [35.68, 139.76], osaka: [34.69, 135.5], kyoto: [35.01, 135.77], sapporo: [43.06, 141.35], kitayuzawa: [42.61, 140.96],
+  nara: [34.69, 135.8], kobe: [34.69, 135.2], hiroshima: [34.39, 132.46], fukuoka: [33.59, 130.4], nagoya: [35.18, 136.91],
+  yokohama: [35.44, 139.64], hakone: [35.23, 139.11], nikko: [36.75, 139.6], kanazawa: [36.56, 136.65], takayama: [36.15, 137.25],
+  sendai: [38.27, 140.87], hakodate: [41.77, 140.73], otaru: [43.19, 140.99], niseko: [42.8, 140.69], naha: [26.21, 127.68],
+  'hong kong': [22.3, 114.17], macau: [22.19, 113.54], shenzhen: [22.54, 114.06], guangzhou: [23.13, 113.26], chongqing: [29.56, 106.55],
+  chengdu: [30.57, 104.07], shanghai: [31.23, 121.47], beijing: [39.9, 116.4], hangzhou: [30.27, 120.16], suzhou: [31.3, 120.59],
+  nanjing: [32.06, 118.8], "xi'an": [34.34, 108.94], guilin: [25.27, 110.29], zhangjiajie: [29.12, 110.48], wuhan: [30.59, 114.31],
+  taipei: [25.03, 121.57], seoul: [37.57, 126.98], busan: [35.18, 129.08], bangkok: [13.76, 100.5], 'chiang mai': [18.79, 98.98],
+  singapore: [1.35, 103.82], hanoi: [21.03, 105.85], 'ho chi minh city': [10.82, 106.63], 'kuala lumpur': [3.14, 101.69], manila: [14.6, 120.98],
+}
+export function knownCity(name: string): LatLng | undefined {
+  const k = KNOWN[name.trim().toLowerCase()]
+  return k && { lat: k[0], lng: k[1] }
+}
+
+// ---- Adding a trip from a link -----------------------------------------
+// The whole trip travels in the link, after the #, so it is never sent to a server.
+
+export const TRIP_HASH = '#trip='
+export const encodeTrip = (t: Trip) => packLink({ v: 1, trip: t })
+
+/** Read a trip from a pasted link or from the address bar. */
+export async function decodeTrip(text: string): Promise<Trip> {
+  const code = text.trim().replace(/^.*#trip(=|%3D)/is, '')
+  const data = (await unpackLink(code)) as { v?: number; trip?: Trip }
+  const t = data?.trip
+  if (data?.v !== 1 || typeof t?.id !== 'string' || typeof t.title !== 'string' || !Array.isArray(t.stops)) throw new Error('bad trip')
+  if (!t.stops.every((s) => typeof s.id === 'string' && typeof s.city === 'string' && typeof s.from === 'string' && typeof s.to === 'string' && Array.isArray(s.items)))
+    throw new Error('bad trip')
+  return {
+    ...t,
+    stops: t.stops.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, url: i.url ? cleanUrl(i.url) : undefined })) })),
+  }
+}
+
+/** Add a trip from a link. Cities already there keep every edit; only new ones are added. */
+export function mergeTrip(all: Trips, t: Trip): { trips: Trips; added: number } {
+  const have = all[t.id]
+  if (!have) return { trips: { ...all, [t.id]: t }, added: t.stops.length }
+  const ids = new Set(have.stops.map((s) => s.id))
+  const fresh = t.stops.filter((s) => !ids.has(s.id))
+  return { trips: { ...all, [t.id]: { ...have, stops: sortStops([...have.stops, ...fresh]) } }, added: fresh.length }
+}
