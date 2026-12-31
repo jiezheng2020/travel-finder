@@ -829,34 +829,45 @@ select.input {
 .jr-ticket small { color: var(--muted); margin-left: 8px; font-size: 12px; }
 .jr-mode { display: flex; color: var(--accent); }
 .jr-end { align-self: center; background: none; border: 0; padding: 2px 12px 10px; font: 700 19px/26px var(--serif); color: var(--muted); cursor: pointer; }
-.story { position: fixed; inset: 0; z-index: 1900; background: #1f1a17; color: #fffdf8; outline: 0; touch-action: none; user-select: none; overflow: hidden; }
-.story-tap { position: absolute; top: 0; bottom: 0; right: 0; width: 70%; background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.story-tap.back { left: 0; right: auto; width: 30%; }
-.story-top { position: absolute; top: 0; left: 0; right: 0; padding: calc(env(safe-area-inset-top) + 12px) 16px 40px; background: linear-gradient(#0008, transparent); pointer-events: none; }
-.story-bars { display: flex; gap: 4px; }
-.story-bars i { flex: 1; height: 3px; border-radius: 2px; background: #fffdf859; }
-.story-bars i.on { background: #fffdf8; }
-.story-head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; }
-.story-close { pointer-events: auto; width: 44px; height: 44px; margin-right: -12px; background: none; border: 0; color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-/* Taps on the words go through to the page-turning areas behind; links and buttons still work. */
-.story-text { position: absolute; left: 0; right: 0; bottom: 0; max-height: 82%; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 90px 22px calc(env(safe-area-inset-bottom) + 24px); background: linear-gradient(transparent, #000b 55%); pointer-events: none; }
-.story-text.plain { background: none; }
-.story-text a, .story-text button { pointer-events: auto; }
-.story-text h2 { margin: 0; font: 700 46px/50px var(--serif); overflow-wrap: anywhere; }
-.story-text h3 { margin: 0; font: 700 30px/36px var(--serif); overflow-wrap: anywhere; }
-.story-text p { margin: 0; font-size: 15px; line-height: 21px; }
-.story-text .story-when { font-size: 13px; }
-.story-text .story-note { font-size: 17px; line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.story-text a { color: inherit; }
-.story-text .jr-ticket { align-self: flex-start; }
-.story-text .trip-tag { color: #fffdf8; border-color: transparent; background: #6b5f55; font-size: 13px; line-height: 22px; }
-.story-text .trip-tag.loved { background: #2f6b3a; }
-.story-text .trip-tag.skip { background: #a3261a; }
-.story-text .route-map { margin-bottom: 12px; width: auto; max-width: 100%; height: 46vh; border: 0; }
+.story { position: fixed; inset: 0; z-index: 1900; background: var(--bg); color: var(--text); }
+.story-strip { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; outline: 0; }
+.story-strip::-webkit-scrollbar { display: none; }
+.story-page { flex: 0 0 100%; min-width: 0; height: 100%; overflow-y: auto; scroll-snap-align: start; scroll-snap-stop: always; overscroll-behavior-y: contain; padding-bottom: calc(env(safe-area-inset-bottom) + 20px); box-sizing: border-box; }
+.story-hero { position: relative; height: 34vh; min-height: 220px; display: flex; align-items: flex-end; color: #fffdf8; }
+.story-hero-text { position: relative; width: 100%; padding: 60px 20px 16px; background: linear-gradient(transparent, #000a); }
+.story-hero-text h2 { margin: 0; font: 700 44px/48px var(--serif); overflow-wrap: anywhere; }
+.story-hero-text p { margin: 2px 0 0; font-size: 15px; }
+.story-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 4px) 8px 24px 20px; background: linear-gradient(#0009, transparent); color: #fffdf8; pointer-events: none; }
+.story-top button { pointer-events: auto; }
+.story-bars { flex: 1; display: flex; gap: 6px; }
+.story-bars button { flex: 1; height: 44px; padding: 0; background: none; border: 0; cursor: pointer; }
+.story-bars button::before { content: ''; display: block; height: 4px; border-radius: 2px; background: #fffdf873; }
+.story-bars button.on::before { background: #fffdf8; }
+.story-close { flex: none; width: 44px; height: 44px; padding: 0; background: none; border: 0; color: #fffdf8; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.story-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 8px; padding: 14px 16px 6px; }
+.story-grid.few { grid-template-columns: 1fr 1fr; }
+.story-tile { min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 0; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.story-tile-pic { position: relative; width: 100%; aspect-ratio: 1; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #fffdf8; }
+.story-tile-pic > svg { position: relative; }
+.story-tile-name { font-size: 13px; line-height: 17px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.story-tile-name.example { font-style: italic; color: var(--muted); }
+.story .trip-tag { color: #fffdf8; border-color: transparent; background: #6b5f55; }
+.story .trip-tag.loved { background: #2f6b3a; }
+.story .trip-tag.skip { background: #a3261a; }
+.story-tile-pic .trip-tag { position: absolute; left: 5px; bottom: 5px; font-size: 11px; line-height: 17px; padding: 0 6px; }
+.story-notes { padding: 8px 20px 0; font-size: 14px; line-height: 20px; }
+.story-notes p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.story-next { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px 6px; background: none; border: 0; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; }
+.story-next > span:last-child { white-space: nowrap; }
+.story-next .jr-ticket { font-weight: 400; min-width: 0; }
+.moment { position: absolute; inset: 0; z-index: 1; color: #fffdf8; background: #1f1a17; }
+.moment-tap { position: absolute; inset: 0; width: 100%; background: none; border: 0; cursor: pointer; }
+.moment .story-close { position: absolute; top: calc(env(safe-area-inset-top) + 4px); right: 8px; border-radius: 50%; background: #0006; }
+/* Taps on the words reach the area behind; links and buttons still work. */
+.moment-text { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 90px 22px calc(env(safe-area-inset-bottom) + 24px); background: linear-gradient(transparent, #000b 55%); pointer-events: none; }
+.moment-text a, .moment-text button { pointer-events: auto; }
+.moment-text h3 { margin: 0; font: 700 30px/36px var(--serif); overflow-wrap: anywhere; }
+.moment-text p { margin: 0; font-size: 13px; }
+.moment-text .moment-note { font-size: 17px; line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.moment-text a { color: inherit; }
 .story-open { margin-top: 6px; background: #fffdf826; color: inherit; border: 1px solid #fffdf880; border-radius: 4px; padding: 9px 14px; font: inherit; font-size: 13px; cursor: pointer; }
-@media (prefers-reduced-motion: no-preference) {
-  .story-text { animation: story-in 0.35s ease-out; }
-  .story .jr-back img { animation: story-zoom 7s ease-out both; }
-}
-@keyframes story-in { from { opacity: 0; transform: translateY(10px); } }
-@keyframes story-zoom { from { transform: scale(1.06); } }
