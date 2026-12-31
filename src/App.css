@@ -933,3 +933,9 @@ select.input {
 .op-city .know-line { grid-template-columns: 1fr; gap: 2px; }
 .op-city .op-tips { gap: 8px; }
 .point textarea { field-sizing: content; min-height: 62px; }
+.share-url { margin: 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; font-size: 14px; overflow-wrap: anywhere; user-select: all; }
+.my-links summary { padding: 6px 0; font-size: 14px; color: var(--accent); cursor: pointer; }
+.my-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.my-link > span { min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
+.my-link small { color: var(--muted); font-size: 12.5px; }
+.trip-listing { display: block; width: 100%; height: 170px; object-fit: cover; border-radius: 4px; margin-bottom: 8px; }

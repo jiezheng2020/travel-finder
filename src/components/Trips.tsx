@@ -101,7 +101,7 @@ function ItemSheet({ item, stop, onSave, onDelete, onClose }: { item: TripItem; 
     // A renamed place needs its own pictures, not those of the old name.
     const photoOf = opt(d.photoOf ?? '')
     const g = name === item.name && photoOf === item.photoOf ? d.g : undefined
-    onSave({ ...d, name, url: cleanUrl(url), note: opt(d.note ?? ''), photos: photos.length ? photos : undefined, photoOf, g, example: undefined })
+    onSave({ ...d, name, url: cleanUrl(url), note: opt(d.note ?? ''), photos: photos.length ? photos : undefined, photoOf, g, pic: name === item.name && cleanUrl(url) === cleanUrl(item.url ?? '') ? d.pic : undefined, example: undefined })
     dropPhotos(before.filter((id) => !photos.includes(id)), uid)
     onClose()
   }
@@ -337,17 +337,23 @@ function TitleSheet({ trip, onSave, onDelete, onClose }: { trip?: Trip; onSave: 
 
 function ItemRow({ item, stop, apiKey, showPhotos, onEdit, onStale }: { item: TripItem; stop: Stop; apiKey: string; showPhotos: boolean; onEdit: () => void; onStale: (placeId: string) => void }) {
   const k = KIND[item.kind]
-  const google = picsOf(item, stop, 5).flatMap((p) => ('name' in p ? [p] : []))
-  const caption = picCaption(item, stop)
+  // The booking page may take its picture down; Google's stand in for it then.
+  const [gone, setGone] = useState('')
   const own = item.photos ?? []
+  const listing = item.kind === 'stay' && !own.length && item.pic !== gone && showPhotos ? item.pic : undefined
+  const shown = { ...item, pic: undefined }
+  const google = listing ? [] : picsOf(shown, stop, 5).flatMap((p) => ('name' in p ? [p] : []))
+  const caption = listing ? '' : picCaption(shown, stop)
   const when =
     item.kind === 'stay'
       ? [dateRange(item.date, item.to), nights(item.date, item.to) ? plural(nights(item.date, item.to), 'night') : ''].filter(Boolean).join(' · ')
       : [item.date && shortDate(item.date), timeLabel(item.time)].filter(Boolean).join(' · ')
-  const wide = item.kind === 'stay' && google.length > 0
+  const wide = !!listing || (item.kind === 'stay' && google.length > 0)
   return (
     <article className={`trip-item ${item.kind} ${item.example ? 'example' : ''}`}>
-      {wide ? (
+      {listing ? (
+        <img className="trip-listing" src={listing} alt="" referrerPolicy="no-referrer" loading="lazy" onError={() => setGone(listing)} />
+      ) : wide ? (
         // Remounts with fresh photo references, so an expired one doesn't stay blank.
         <Photo key={google[0].name} placeId={`${google[0].place}@${google[0].n}`} photoNames={google.map((p) => p.name)} apiKey={apiKey} auto={showPhotos} onBad={() => onStale(google[0].place)} />
       ) : null}
@@ -917,6 +923,7 @@ export function AddTripSheet({ link, trips, cityNotes, onAdd, onClose }: { link:
               {i.name} <TagBadge tag={i.tag} />
             </b>
             {i.note && <span className="note-text">{i.note}</span>}
+            {i.url && <span className="hint">{shortHost(i.url)} link</span>}
           </div>
         ))}
       {names.map((name) => (

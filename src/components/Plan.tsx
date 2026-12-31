@@ -25,6 +25,7 @@ import {
 import type { Place } from '../types'
 import { Directions } from './Directions'
 import { Icon } from './Icon'
+import { ShareLink } from './ShareLink'
 import { photoPublicUrl } from '../places'
 import { bumpUsage, canUse } from '../usage'
 import { Photo, Thumb } from './Photo'
@@ -169,14 +170,13 @@ export function ShareSheet({
   apiKey?: string
   onClose: () => void
 }) {
-  const [url, setUrl] = useState('')
+  const [code, setCode] = useState('')
   const [pics, setPics] = useState(defaultPics)
   // Notes are private: they go in the link only when switched on here.
   const [withNotes, setWithNotes] = useState(false)
   const notesCtx = useContext(NotesContext)
   const anyNotes = !!notesCtx && places.some((p) => notesCtx.notes[p.id])
   const photoCache = useRef<Record<string, string[]>>({})
-  const [copied, setCopied] = useState(false)
   useEffect(() => {
     let off = false
     ;(async () => {
@@ -207,32 +207,16 @@ export function ShareSheet({
           }),
         )
       const chosen = Object.fromEntries(Object.entries(photos).map(([id, list]) => [id, list.slice(0, pics)]))
-      const link = shareLink(await encodeShared(make(names, pics ? chosen : {}, withNotes ? notesCtx?.notes : undefined)))
-      if (!off) setUrl(link)
+      const packed = await encodeShared(make(names, pics ? chosen : {}, withNotes ? notesCtx?.notes : undefined))
+      if (!off) setCode(packed)
     })()
     return () => {
       off = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pics, withNotes])
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-    } catch {
-      window.prompt('Copy this link', url)
-    }
-  }
   return (
     <Sheet title="Share" hint={`${title}. Anyone with the link can view it. They can't change anything, and they don't need the app set up.`} onClose={onClose}>
-      {typeof navigator.share === 'function' && (
-        <button className="btn primary big" disabled={!url} onClick={() => navigator.share({ title, url }).catch(() => {})}>
-          {url ? 'Share link' : 'Preparing link…'}
-        </button>
-      )}
-      <button className="btn big" disabled={!url} onClick={copy}>
-        {copied ? 'Copied' : url ? 'Copy link' : 'Preparing link…'}
-      </button>
       <label className="label">Pictures per place</label>
       <div className="chips">
         {[0, 1, 3, 5].map((n) => (
@@ -241,8 +225,7 @@ export function ShareSheet({
             className={`chip ${pics === n ? 'on' : ''}`}
             onClick={() => {
               if (n === pics) return
-              setUrl('')
-              setCopied(false)
+              setCode('')
               setPics(n)
             }}
           >
@@ -250,21 +233,20 @@ export function ShareSheet({
           </button>
         ))}
       </div>
-      <p className="hint">More pictures make a longer link. If an app won't send it, pick fewer.</p>
       {anyNotes && (
         <label className="toggle">
           <input
             type="checkbox"
             checked={withNotes}
             onChange={(e) => {
-              setUrl('')
-              setCopied(false)
+              setCode('')
               setWithNotes(e.target.checked)
             }}
           />
           Include my notes
         </label>
       )}
+      <ShareLink kind="plan" title={title} code={code} longLink={shareLink} />
     </Sheet>
   )
 }

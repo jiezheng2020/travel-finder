@@ -66,6 +66,8 @@ export interface TripItem {
   g?: Shots
   /** Show Google's photos of this instead of the name, e.g. the neighbourhood of an Airbnb */
   photoOf?: string
+  /** The main picture on its booking page */
+  pic?: string
   /** Shared trips only: a picture address that needs no key */
   pub?: string
   /** Example entry, there to show the layout until it is replaced */
@@ -139,6 +141,7 @@ export type Pic = { own: string } | { url: string } | { place: string; name: str
 export function picsOf(i: TripItem, stop: Stop, max = 2): Pic[] {
   if (i.pub) return [{ url: i.pub }]
   if (i.photos?.length) return i.photos.map((own) => ({ own }))
+  if (i.pic) return [{ url: i.pic }]
   if (i.example) return []
   const real = (x: TripItem) => !!x.g?.names.length
   const before = stop.items.slice(0, Math.max(0, stop.items.findIndex((x) => x.id === i.id)))
@@ -155,7 +158,7 @@ export function picsOf(i: TripItem, stop: Stop, max = 2): Pic[] {
 
 /** Says so when the picture is of the area and not of the place itself. */
 export const picCaption = (i: TripItem, stop: Stop) =>
-  i.pub ? (i.photoOf ? `Photo of ${i.photoOf}` : '') : i.photos?.length || i.example ? '' : i.g?.names.length ? (i.photoOf ? `Photo of ${i.photoOf}` : '') : stop.g?.names.length ? `Photo of ${stop.city}` : ''
+  i.pub ? (i.photoOf ? `Photo of ${i.photoOf}` : '') : i.photos?.length || i.pic || i.example ? '' : i.g?.names.length ? (i.photoOf ? `Photo of ${i.photoOf}` : '') : stop.g?.names.length ? `Photo of ${stop.city}` : ''
 
 export function tripFacts(t: Trip) {
   const real = t.stops.filter((_, i) => !isEnd(t.stops, i))
@@ -240,6 +243,16 @@ export const countriesOf = (t: Trip) => [
 // The whole trip travels in the link, after the #, so it is never sent to a server.
 
 export const TRIP_HASH = '#trip='
+/** Only pictures from Google and Airbnb: a made-up link must not load anything else. */
+const safePic = (u?: string) => {
+  try {
+    const x = new URL(u ?? '')
+    return x.protocol === 'https:' && (x.hostname.endsWith('.googleusercontent.com') || x.hostname === 'a0.muscache.com') ? x.href : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Trip data from a link, checked before anything uses it. */
 function checked(data: { v?: number; trip?: Trip } | undefined): Trip {
   const t = data?.trip
@@ -248,7 +261,7 @@ function checked(data: { v?: number; trip?: Trip } | undefined): Trip {
     throw new Error('bad trip')
   return {
     ...t,
-    stops: t.stops.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, url: i.url ? cleanUrl(i.url) : undefined })) })),
+    stops: t.stops.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, url: i.url ? cleanUrl(i.url) : undefined, pic: safePic(i.pic) })) })),
   }
 }
 
@@ -367,23 +380,14 @@ export function toSharedTrip(t: Trip, cityNotes: CityNotes, pics: Record<string,
   }
 }
 
-export const viewLink = async (x: SharedTrip) => `${location.origin}${location.pathname}${VIEW_HASH}${await packLink({ v: 1, ...x })}`
-
-/** Only Google's own picture addresses: a made-up link must not load anything else. */
-const googlePic = (u?: string) => {
-  try {
-    const x = new URL(u ?? '')
-    return x.protocol === 'https:' && x.hostname.endsWith('.googleusercontent.com') ? x.href : undefined
-  } catch {
-    return undefined
-  }
-}
+export const encodeView = (x: SharedTrip) => packLink({ v: 1, ...x })
+export const viewLink = (code: string) => `${location.origin}${location.pathname}${VIEW_HASH}${code}`
 
 export async function decodeView(code: string): Promise<SharedTrip> {
   const data = (await unpackLink(code)) as { v?: number; trip?: Trip; notes?: CityNotes }
   const trip = checked(data)
   return {
-    trip: { ...trip, stops: trip.stops.map((s) => ({ ...s, pub: googlePic(s.pub), items: s.items.map((i) => ({ ...i, pub: googlePic(i.pub) })) })) },
+    trip: { ...trip, stops: trip.stops.map((s) => ({ ...s, pub: safePic(s.pub), items: s.items.map((i) => ({ ...i, pub: safePic(i.pub) })) })) },
     notes: written(data.notes),
   }
 }
@@ -400,9 +404,9 @@ export function mergeTrip(all: Trips, { trip: t, add }: TripLink, at: string): {
     const sent = t.stops.find((x) => x.id === s.id)?.items.filter((i) => add.includes(i.id)) ?? []
     const items = s.items.map((was) => {
       const i = sent.find((x) => x.id === was.id)
-      if (!i || !((was.example && !i.example) || (i.note && !was.note) || (i.tag && !was.tag))) return was
+      if (!i || !((was.example && !i.example) || (i.note && !was.note) || (i.tag && !was.tag) || (i.url && !was.url) || (i.pic && !was.pic))) return was
       places.push(i)
-      return was.example ? i : { ...was, note: was.note || i.note, tag: was.tag ?? i.tag }
+      return was.example ? i : { ...was, note: was.note || i.note, tag: was.tag ?? i.tag, url: was.url || i.url, pic: was.pic || i.pic }
     })
     const more = sent.filter((i) => !known.has(i.id))
     places.push(...more)

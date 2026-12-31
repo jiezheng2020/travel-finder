@@ -13,5 +13,22 @@ service cloud.firestore {
           && request.resource.data.d.size() < 1000000;
       }
     }
+
+    // Short share links: a read-only copy of what someone chose to share.
+    // Anyone who has the link's code can open that one copy. Only the person
+    // who made it can list their links or turn one off, and none can be changed.
+    match /shares/{shareId} {
+      allow get: if true;
+      allow list, delete: if request.auth != null && resource.data.owner == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['owner', 'kind', 'title', 'code', 'at'])
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.kind in ['trip', 'plan']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.code is string
+        && request.resource.data.code.size() <= 200000
+        && request.resource.data.at == request.time;
+    }
   }
 }

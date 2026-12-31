@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { tabelogSearchUrl } from '../links'
+import { SHORT_HASH, openError, readShort } from '../shares'
 import { SHARE_HASH, SLOTS, SLOT_LABEL, dayLabel, reservedLabel, decodeShared, sharedPhotos, slotOf, type SharedItem, type SharedPlan as Data } from '../plan'
 import { Loader, Logo } from './Logo'
 
@@ -155,12 +156,14 @@ function Links({ item }: { item: SharedItem }) {
  */
 export function SharedPlan() {
   const [data, setData] = useState<Data | null>(null)
-  const [bad, setBad] = useState(false)
+  const [bad, setBad] = useState('')
   const [open, setOpen] = useState<SharedItem | null>(null)
   useEffect(() => {
-    decodeShared(location.hash.slice(SHARE_HASH.length))
+    const short = location.hash.startsWith(SHORT_HASH.plan)
+    ;(short ? readShort(location.hash.slice(SHORT_HASH.plan.length)) : Promise.resolve(location.hash.slice(SHARE_HASH.length)))
+      .then(decodeShared)
       .then(setData)
-      .catch(() => setBad(true))
+      .catch((e) => setBad(openError(e)))
   }, [])
   const openApp = () => {
     history.replaceState(null, '', location.pathname)
@@ -176,7 +179,7 @@ export function SharedPlan() {
         <Logo size={44} />
       </header>
       <main>
-        {bad && <p className="empty">This link is incomplete. Ask for it to be sent again.</p>}
+        {bad && <p className="empty">{bad}</p>}
         {!data && !bad && <Loader text="Opening plan…" />}
         {data?.d.map((day) => {
           // Meals first, in order, then the alternatives.

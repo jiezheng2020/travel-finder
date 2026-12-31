@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { hasCityNote, type CityNote, type CityNotes } from '../notes'
 import { timeLabel } from '../plan'
 import { photoPublicUrl } from '../places'
-import { KINDS, MODE_LABEL, TAG_LABEL, countriesOf, dateRange, decodeView, duration, isEnd, picCaption, plural, sharePics, shortDate, sortItems, toSharedTrip, tripFacts, viewLink, VIEW_HASH, type SharedTrip as Data, type Trip } from '../trips'
+import { KINDS, MODE_LABEL, TAG_LABEL, countriesOf, dateRange, decodeView, duration, isEnd, picCaption, plural, sharePics, shortDate, sortItems, toSharedTrip, tripFacts, encodeView, viewLink, VIEW_HASH, type SharedTrip as Data, type Trip } from '../trips'
+import { SHORT_HASH, openError, readShort } from '../shares'
 import { bumpUsage, canUse } from '../usage'
 import { Icon } from './Icon'
 import { Backdrop, Journal, Story, cityPic, when, whenItem } from './Journal'
@@ -10,12 +11,12 @@ import { Loader, Logo } from './Logo'
 import { Points, Takeaways } from './Notes'
 import { Sheet } from './Plan'
 import { LegIcon, RouteMap } from './RouteMap'
+import { ShareLink } from './ShareLink'
 import { KIND, LegRow, StopRow } from './Trips'
 
 /** Makes a link that shows the trip to anyone, on a phone or a computer. */
 export function ShareTripSheet({ trip, cityNotes, apiKey, onClose }: { trip: Trip; cityNotes: CityNotes; apiKey: string; onClose: () => void }) {
-  const [url, setUrl] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [code, setCode] = useState('')
   const [withPics, setWithPics] = useState(true)
   // Reviews and takeaways are private: they go in the link only when switched on here.
   const [withNotes, setWithNotes] = useState(false)
@@ -39,8 +40,10 @@ export function ShareTripSheet({ trip, cityNotes, apiKey, onClose }: { trip: Tri
               if (u) pics.current[p.key] = u
             }),
         )
-      const link = await viewLink(toSharedTrip(trip, cityNotes, withPics ? pics.current : {}, withNotes))
-      if (!off) setUrl(link)
+      // The picture from a booking page needs no key either.
+      for (const i of trip.stops.flatMap((s) => s.items)) if (i.pic) pics.current[i.id] = i.pic
+      const packed = await encodeView(toSharedTrip(trip, cityNotes, withPics ? pics.current : {}, withNotes))
+      if (!off) setCode(packed)
     })()
     return () => {
       off = true
@@ -48,28 +51,11 @@ export function ShareTripSheet({ trip, cityNotes, apiKey, onClose }: { trip: Tri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [withPics, withNotes])
   const change = (f: () => void) => {
-    setUrl('')
-    setCopied(false)
+    setCode('')
     f()
-  }
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-    } catch {
-      window.prompt('Copy this link', url)
-    }
   }
   return (
     <Sheet title="Share trip" hint="Anyone with the link can view it on a phone or computer, without signing in. They can't change anything." onClose={onClose}>
-      {typeof navigator.share === 'function' && (
-        <button className="btn primary big" disabled={!url} onClick={() => navigator.share({ title: trip.title, url }).catch(() => {})}>
-          {url ? 'Share link' : 'Preparing link…'}
-        </button>
-      )}
-      <button className="btn big" disabled={!url} onClick={copy}>
-        {copied ? 'Copied' : url ? 'Copy link' : 'Preparing link…'}
-      </button>
       <label className="toggle">
         <input type="checkbox" checked={withPics} onChange={(e) => change(() => setWithPics(e.target.checked))} />
         Include photos
@@ -82,9 +68,9 @@ export function ShareTripSheet({ trip, cityNotes, apiKey, onClose }: { trip: Tri
       )}
       <p className="hint">
         The link shows the trip as it is now; share again after changes.
-        {withPics && ' Photos make the link long. If an app won\'t send it, turn them off.'}
         {ownPhotos && ' Photos you added yourself are not included.'}
       </p>
+      <ShareLink kind="trip" title={trip.title} code={code} longLink={viewLink} />
     </Sheet>
   )
 }
@@ -204,17 +190,19 @@ const useWide = () =>
 /** What someone sees when they open a shared trip. Everything comes from the link itself. */
 export function SharedTrip() {
   const [data, setData] = useState<Data | null>(null)
-  const [bad, setBad] = useState(false)
+  const [bad, setBad] = useState('')
   const [view, setView] = useState<'summary' | 'journal'>('summary')
   const [folded, setFolded] = useState<string[]>([])
   const [story, setStory] = useState<string | null>(null)
   useEffect(() => {
-    decodeView(location.hash.slice(VIEW_HASH.length))
+    const short = location.hash.startsWith(SHORT_HASH.trip)
+    ;(short ? readShort(location.hash.slice(SHORT_HASH.trip.length)) : Promise.resolve(location.hash.slice(VIEW_HASH.length)))
+      .then(decodeView)
       .then((d) => {
         document.title = d.trip.title
         setData(d)
       })
-      .catch(() => setBad(true))
+      .catch((e) => setBad(openError(e)))
   }, [])
   const wide = useWide()
   const openApp = () => {
@@ -246,7 +234,7 @@ export function SharedTrip() {
         <Logo size={44} />
       </header>
       <main className="main">
-        {bad && <p className="empty">This link is incomplete. Ask for it to be sent again.</p>}
+        {bad && <p className="empty">{bad}</p>}
         {!trip && !bad && <Loader text="Opening trip…" />}
         {trip && data && (
           <>
