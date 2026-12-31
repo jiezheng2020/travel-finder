@@ -7,7 +7,7 @@ import { bumpUsage, canUse } from '../usage'
 import { Icon } from './Icon'
 import { Backdrop, Journal, Story, cityPic, when, whenItem } from './Journal'
 import { Loader, Logo } from './Logo'
-import { Takeaways } from './Notes'
+import { Lines, Takeaways } from './Notes'
 import { Sheet } from './Plan'
 import { LegIcon, RouteMap } from './RouteMap'
 import { KIND, LegRow, StopRow } from './Trips'
@@ -96,7 +96,7 @@ const Tips = ({ name, note }: { name?: string; note?: CityNote }) =>
       {CITY_FIELDS.filter((f) => note![f.key]).map((f) => (
         <p key={f.key}>
           <b className={f.key}>{f.label}</b>
-          <span className="note-text">{note![f.key]}</span>
+          <Lines text={note![f.key]!} />
         </p>
       ))}
     </div>

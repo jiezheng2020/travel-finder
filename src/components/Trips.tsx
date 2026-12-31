@@ -381,7 +381,7 @@ function ItemRow({ item, stop, apiKey, showPhotos, onEdit, onStale }: { item: Tr
               )}
             </span>
           )}
-          <span className="gb-links">
+          <span className="trip-links">
             {!item.tag && !item.note && (
               <button className="link" onClick={onEdit}>
                 + Review

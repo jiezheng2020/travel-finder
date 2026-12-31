@@ -9,6 +9,7 @@ import { Icon } from './Icon'
 import { usePhotos } from './NotePhotos'
 import { NoteText } from './Notes'
 import { markShown } from './Photo'
+import { Lines } from './Notes'
 import { LegIcon } from './RouteMap'
 import { KIND, TagBadge } from './Trips'
 
@@ -264,7 +265,7 @@ export function Story({ trip, start, cityNotes, apiKey, onClose, onOpenStop }: O
                       cn![f.key] && (
                         <p key={f.key} className={`know-line ${f.key}`}>
                           <b>{f.label}</b>
-                          <span className="note-text">{cn![f.key]}</span>
+                          <Lines text={cn![f.key]!} />
                         </p>
                       ),
                   )}

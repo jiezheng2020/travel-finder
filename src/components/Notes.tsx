@@ -36,6 +36,15 @@ export function NoteText({ text }: { text: string }) {
   )
 }
 
+/** A takeaway field: one line per point, set apart when there are several. */
+export const Lines = ({ text }: { text: string }) => (
+  <span className="note-text note-lines">
+    {text.split('\n').filter((l) => l.trim()).map((l, i) => (
+      <span key={i}>{l}</span>
+    ))}
+  </span>
+)
+
 export function VerdictBadge({ v }: { v?: Verdict }) {
   if (!v) return null
   return <span className={`verdict ${v}`}>{VERDICT_LABEL[v]}</span>
@@ -189,7 +198,7 @@ export function Takeaways({ name, note, onEdit }: { name?: string; note?: CityNo
         CITY_FIELDS.filter((f) => note![f.key]).map((f) => (
           <span key={f.key} className={`know-line ${f.key}`}>
             <b>{f.label}</b>
-            <span className="note-text">{note![f.key]}</span>
+            <Lines text={note![f.key]!} />
           </span>
         ))
       ) : (
