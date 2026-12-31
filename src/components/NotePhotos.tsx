@@ -4,7 +4,7 @@ import { deletePhoto, loadPhoto, savePhoto, shrink } from '../photos'
 import { Full } from './SharedPlan'
 
 /** Loads your photos by id (this device first, then your account). */
-function usePhotos(ids: string[]) {
+export function usePhotos(ids: string[]) {
   const uid = useContext(NotesContext)?.uid
   const [urls, setUrls] = useState<Record<string, string>>({})
   const key = ids.join(',')

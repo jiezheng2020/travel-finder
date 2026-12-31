@@ -37,6 +37,7 @@ import { NotePhotos, PhotoPicker, dropPhotos } from './NotePhotos'
 import { NoteText } from './Notes'
 import { Photo, Thumb } from './Photo'
 import { Sheet } from './Plan'
+import { Journal } from './Journal'
 import { LegIcon, RouteMap } from './RouteMap'
 
 const KIND: Record<ItemKind, { icon: IconName; head: string; one: string; add: string; name: string; note: string }> = {
@@ -383,6 +384,40 @@ function ItemRow({ item, city, apiKey, showPhotos, onEdit, onStale }: { item: Tr
 /** Airbnb homes aren't on Google, so a search by name would show some other place. */
 const onGoogle = (i: TripItem) => !i.example && !/airbnb/i.test(`${i.name} ${i.url ?? ''}`)
 
+/**
+ * Looks up photos once per place, by name; the answer is kept with the trip.
+ * Returns a way to ask for new ones, since Google's photo references expire.
+ */
+function usePhotoLookup(trip: Trip, setTrip: (f: (t: Trip) => Trip) => void, apiKey: string, on: boolean) {
+  const asked = useRef(new Set<string>())
+  const setItem = (stopId: string, id: string, f: (i: TripItem) => TripItem) =>
+    setTrip((t) => ({ ...t, stops: t.stops.map((s) => (s.id === stopId ? { ...s, items: s.items.map((i) => (i.id === id ? f(i) : i)) } : s)) }))
+  const todo = on && apiKey ? trip.stops.flatMap((s) => s.items.filter((i) => !i.g && onGoogle(i)).map((i) => ({ s, i }))) : []
+  const todoKey = todo.map(({ i }) => i.id + i.name).join()
+  useEffect(() => {
+    for (const { s, i } of todo) {
+      const key = i.id + i.name
+      if (asked.current.has(key)) continue
+      asked.current.add(key)
+      findPhotos(apiKey, `${i.name}, ${s.city}`, s.loc)
+        .then((g) => setItem(s.id, i.id, (x) => (x.name === i.name && !x.g ? { ...x, g } : x)))
+        .catch(() => {
+          /* offline or out of quota: tried again next time the trip is opened */
+        })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todoKey, apiKey])
+  /** Once per visit. */
+  return (stopId: string, i: TripItem) => {
+    if (!i.g?.id || asked.current.has('r' + i.id)) return
+    asked.current.add('r' + i.id)
+    const id = i.g.id
+    refreshPhotos(apiKey, id)
+      .then((names) => setItem(stopId, i.id, (x) => (x.g?.id === id ? { ...x, g: { id, names } } : x)))
+      .catch(() => {})
+  }
+}
+
 function StopPage({
   stop,
   cityNotes,
@@ -390,6 +425,7 @@ function StopPage({
   showPhotos,
   onBack,
   onEdit,
+  onStale,
   setItems,
 }: {
   stop: Stop
@@ -398,40 +434,13 @@ function StopPage({
   showPhotos: boolean
   onBack: () => void
   onEdit: () => void
+  onStale: (i: TripItem) => void
   setItems: (f: (items: TripItem[]) => TripItem[]) => void
 }) {
   const ctx = useContext(NotesContext)
   const [editing, setEditing] = useState<{ item: TripItem; isNew: boolean } | null>(null)
   const items = sortItems(stop.items)
   const cn = cityNotes[stop.city]
-  const setPhotos = (id: string, g: TripItem['g']) => setItems((all) => all.map((i) => (i.id === id ? { ...i, g } : i)))
-
-  // Look up photos once per place, by name; the answer is kept with the trip.
-  const asked = useRef(new Set<string>())
-  const todo = showPhotos && apiKey ? stop.items.filter((i) => !i.g && onGoogle(i)) : []
-  const todoKey = todo.map((i) => i.id + i.name).join()
-  useEffect(() => {
-    for (const i of todo) {
-      const key = i.id + i.name
-      if (asked.current.has(key)) continue
-      asked.current.add(key)
-      findPhotos(apiKey, `${i.name}, ${stop.city}`, stop.loc)
-        .then((g) => setItems((all) => all.map((x) => (x.id === i.id && x.name === i.name && !x.g ? { ...x, g } : x))))
-        .catch(() => {
-          /* offline or out of quota: tried again next time the city is opened */
-        })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [todoKey, apiKey])
-  /** Google's photo references expire; ask for new ones, once per visit. */
-  const refresh = (i: TripItem) => {
-    if (!i.g?.id || asked.current.has('r' + i.id)) return
-    asked.current.add('r' + i.id)
-    const id = i.g.id
-    refreshPhotos(apiKey, id)
-      .then((names) => setPhotos(i.id, { id, names }))
-      .catch(() => {})
-  }
 
   return (
     <div className="trip-stop">
@@ -460,7 +469,7 @@ function StopPage({
                 apiKey={apiKey}
                 showPhotos={showPhotos}
                 onEdit={() => setEditing({ item: i, isNew: false })}
-                onStale={() => refresh(i)}
+                onStale={() => onStale(i)}
               />
             ))}
             <button className="link gb-add" onClick={() => setEditing({ item: { id: newId(), kind, name: '', date: stop.from, ...(kind === 'stay' ? { to: stop.to } : {}) }, isNew: true })}>
@@ -608,6 +617,8 @@ function TripPage({
 }) {
   const [stopId, setStopId] = useState<string | null>(null)
   const [sheet, setSheet] = useState<{ kind: 'title' } | { kind: 'stop' | 'leg'; id?: string } | null>(null)
+  const refresh = usePhotoLookup(trip, setTrip, apiKey, showPhotos)
+  const [view, setView] = useStored<'summary' | 'journal'>('tripView', 'summary')
   // Cities folded shut on the route, remembered on this device.
   const [folded, setFolded] = useStored<string[]>('tripFolded', [])
   const top = useRef<HTMLDivElement>(null)
@@ -635,6 +646,7 @@ function TripPage({
           showPhotos={showPhotos}
           onBack={() => setStopId(null)}
           onEdit={() => setSheet({ kind: 'stop', id: open.id })}
+          onStale={(i) => refresh(open.id, i)}
           setItems={(g) => setStop(open.id, (s) => ({ ...s, items: g(s.items) }))}
         />
       ) : (
@@ -655,6 +667,20 @@ function TripPage({
               Edit
             </button>
           </div>
+          {stops.length > 0 && (
+            <div className="segmented" role="tablist">
+              <button className={view === 'summary' ? 'on' : ''} onClick={() => setView('summary')}>
+                Summary
+              </button>
+              <button className={view === 'journal' ? 'on' : ''} onClick={() => setView('journal')}>
+                Journal
+              </button>
+            </div>
+          )}
+          {view === 'journal' && stops.length > 0 ? (
+            <Journal trip={trip} cityNotes={cityNotes} apiKey={apiKey} showPhotos={showPhotos} onOpenStop={setStopId} />
+          ) : (
+            <>
           <RouteMap stops={stops} onStop={setStopId} onLeg={(id) => setSheet({ kind: 'leg', id })} />
           {foldable.length > 1 && (
             <button
@@ -679,6 +705,8 @@ function TripPage({
           <button className="link gb-add" onClick={() => setSheet({ kind: 'stop' })}>
             + Add a city
           </button>
+            </>
+          )}
         </>
       )}
       {sheet?.kind === 'title' && <TitleSheet trip={trip} onSave={(title) => setTrip((t) => ({ ...t, title }))} onDelete={onDelete} onClose={() => setSheet(null)} />}

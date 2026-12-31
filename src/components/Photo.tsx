@@ -21,7 +21,7 @@ const shown = new Set<string>(
   })(),
 )
 /** Count a photo the first time it is fetched this session. */
-function markShown(id: string) {
+export function markShown(id: string) {
   if (shown.has(id)) return
   shown.add(id)
   bumpUsage('photo')
