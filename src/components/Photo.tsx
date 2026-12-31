@@ -46,11 +46,14 @@ export function Photo({
   photoNames,
   apiKey,
   auto,
+  onBad,
 }: {
   placeId: string
   photoNames: string[]
   apiKey: string
   auto?: boolean
+  /** The first photo did not load */
+  onBad?: () => void
 }) {
   const key = (i: number) => `${placeId}#${i}`
   // How far along the strip photos have been fetched; -1 = none yet.
@@ -134,7 +137,10 @@ export function Photo({
                 src={photoUrl(name, apiKey, 600)}
                 alt=""
                 // Out of quota or a removed photo: leave the slide blank.
-                onError={() => setFailed((f) => new Set(f).add(i))}
+                onError={() => {
+                  setFailed((f) => new Set(f).add(i))
+                  if (i === 0) onBad?.()
+                }}
               />
             )}
           </div>

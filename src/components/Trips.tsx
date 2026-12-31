@@ -20,6 +20,8 @@ import {
   mergeTrip,
   newId,
   nights,
+  picCaption,
+  picsOf,
   plural,
   shortDate,
   sortItems,
@@ -94,8 +96,9 @@ function ItemSheet({ item, stop, onSave, onDelete, onClose }: { item: TripItem; 
     const name = d.name.trim()
     if (!name || badUrl) return
     // A renamed place needs its own pictures, not those of the old name.
-    const g = name === item.name ? d.g : undefined
-    onSave({ ...d, name, url: cleanUrl(url), note: opt(d.note ?? ''), photos: photos.length ? photos : undefined, g, example: undefined })
+    const photoOf = opt(d.photoOf ?? '')
+    const g = name === item.name && photoOf === item.photoOf ? d.g : undefined
+    onSave({ ...d, name, url: cleanUrl(url), note: opt(d.note ?? ''), photos: photos.length ? photos : undefined, photoOf, g, example: undefined })
     dropPhotos(before.filter((id) => !photos.includes(id)), uid)
     onClose()
   }
@@ -117,7 +120,7 @@ function ItemSheet({ item, stop, onSave, onDelete, onClose }: { item: TripItem; 
       <PhotoPicker ids={photos} onChange={(ids) => set({ photos: ids })} />
       {!!d.g?.names.length && (
         <p className="hint">
-          Also showing photos from Google.{' '}
+          Showing photos from Google.{' '}
           <button className="link inline" onClick={() => set({ g: { id: '', names: [] } })}>
             Wrong place? Remove them
           </button>
@@ -140,6 +143,11 @@ function ItemSheet({ item, stop, onSave, onDelete, onClose }: { item: TripItem; 
       <Field label="Link">
         <input className="input" type="url" inputMode="url" placeholder={d.kind === 'stay' ? 'Booking.com, Trip.com or Airbnb' : 'Website or listing'} value={url} onChange={(e) => setUrl(e.target.value)} />
       </Field>
+      {!photos.length && (
+        <Field label="Show Google photos of">
+          <input className="input" placeholder="The name above, or e.g. the neighbourhood" value={d.photoOf ?? ''} onChange={(e) => set({ photoOf: e.target.value })} />
+        </Field>
+      )}
       {badUrl && <p className="error">That doesn't look like a web link.</p>}
       <div className="row">
         {onDelete && (
@@ -179,7 +187,7 @@ function StopSheet({ stop, apiKey, onSave, onDelete, onClose }: { stop?: Stop; a
     }
     const land = country.trim() || undefined
     const { loc: _old, country: _was, ...rest } = stop ?? { id: newId(), items: [] }  as Partial<Stop> & Pick<Stop, 'id' | 'items'>
-    onSave({ ...rest, city: name, from, to, ...(loc ? { loc } : {}), ...(land && land !== knownCity(name)?.country ? { country: land } : {}) })
+    onSave({ ...rest, g: name === stop?.city ? rest.g : undefined, city: name, from, to, ...(loc ? { loc } : {}), ...(land && land !== knownCity(name)?.country ? { country: land } : {}) })
     onClose()
   }
   return (
@@ -324,28 +332,29 @@ function TitleSheet({ trip, onSave, onDelete, onClose }: { trip?: Trip; onSave: 
 
 // ---- City page ---------------------------------------------------------
 
-function ItemRow({ item, city, apiKey, showPhotos, onEdit, onStale }: { item: TripItem; city: string; apiKey: string; showPhotos: boolean; onEdit: () => void; onStale: () => void }) {
+function ItemRow({ item, stop, apiKey, showPhotos, onEdit, onStale }: { item: TripItem; stop: Stop; apiKey: string; showPhotos: boolean; onEdit: () => void; onStale: (placeId: string) => void }) {
   const k = KIND[item.kind]
-  const google = item.g?.id && item.g.names.length ? item.g : undefined
+  const google = picsOf(item, stop, 5).flatMap((p) => ('name' in p ? [p] : []))
+  const caption = picCaption(item, stop)
   const own = item.photos ?? []
   const when =
     item.kind === 'stay'
       ? [dateRange(item.date, item.to), nights(item.date, item.to) ? plural(nights(item.date, item.to), 'night') : ''].filter(Boolean).join(' · ')
       : [item.date && shortDate(item.date), timeLabel(item.time)].filter(Boolean).join(' · ')
-  const wide = item.kind === 'stay' && !own.length && google
+  const wide = item.kind === 'stay' && google.length > 0
   return (
     <article className={`trip-item ${item.kind} ${item.example ? 'example' : ''}`}>
       {wide ? (
         // Remounts with fresh photo references, so an expired one doesn't stay blank.
-        <Photo key={google.names[0]} placeId={google.id} photoNames={google.names} apiKey={apiKey} auto={showPhotos} />
+        <Photo key={google[0].name} placeId={`${google[0].place}@${google[0].n}`} photoNames={google.map((p) => p.name)} apiKey={apiKey} auto={showPhotos} onBad={() => onStale(google[0].place)} />
       ) : null}
       <div className="trip-item-row">
         {!wide &&
           (own.length ? (
             <NotePhotos ids={[own[0]]} />
-          ) : google && showPhotos ? (
+          ) : google.length && showPhotos ? (
             <button className="trip-thumb" onClick={onEdit} aria-label={`Edit ${item.name}`}>
-              <Thumb key={google.names[0]} className="trip-thumb-img" placeId={google.id} photoName={google.names[0]} apiKey={apiKey} onBad={onStale} />
+              <Thumb key={google[0].name} className="trip-thumb-img" placeId={`${google[0].place}@${google[0].n}`} photoName={google[0].name} apiKey={apiKey} onBad={() => onStale(google[0].place)} />
             </button>
           ) : (
             <button className="trip-thumb icon" onClick={onEdit} aria-label={`Edit ${item.name}`}>
@@ -358,6 +367,7 @@ function ItemRow({ item, city, apiKey, showPhotos, onEdit, onStale }: { item: Tr
             {item.example && <span className="trip-example">Example</span>}
           </button>
           {when && <small>{when}</small>}
+          {caption && <small>{caption}</small>}
           {(item.tag || item.note) && (
             <span className="trip-review" onClick={onEdit}>
               <TagBadge tag={item.tag} />
@@ -380,7 +390,7 @@ function ItemRow({ item, city, apiKey, showPhotos, onEdit, onStale }: { item: Tr
               </a>
             )}
             {!item.example && (
-              <a href={mapsSearchUrl(item.name, city)} target="_blank" rel="noreferrer">
+              <a href={mapsSearchUrl(item.name, stop.city)} target="_blank" rel="noreferrer">
                 Maps ↗
               </a>
             )}
@@ -392,39 +402,55 @@ function ItemRow({ item, city, apiKey, showPhotos, onEdit, onStale }: { item: Tr
   )
 }
 
-/** Airbnb homes aren't on Google, so a search by name would show some other place. */
-const onGoogle = (i: TripItem) => !i.example && !/airbnb/i.test(`${i.name} ${i.url ?? ''}`)
+/** Airbnb homes aren't on Google, so a search by name would show some other place. They get a photo of the area. */
+const onGoogle = (i: TripItem) => !i.example && (!!i.photoOf || !/airbnb/i.test(`${i.name} ${i.url ?? ''}`))
 
 /**
- * Looks up photos once per place, by name; the answer is kept with the trip.
- * Returns a way to ask for new ones, since Google's photo references expire.
+ * Looks up photos once per city and per place, by name; the answer is kept with
+ * the trip. Returns a way to ask for new ones, since Google's references expire.
  */
 function usePhotoLookup(trip: Trip, setTrip: (f: (t: Trip) => Trip) => void, apiKey: string, on: boolean) {
   const asked = useRef(new Set<string>())
-  const setItem = (stopId: string, id: string, f: (i: TripItem) => TripItem) =>
-    setTrip((t) => ({ ...t, stops: t.stops.map((s) => (s.id === stopId ? { ...s, items: s.items.map((i) => (i.id === id ? f(i) : i)) } : s)) }))
-  const todo = on && apiKey ? trip.stops.flatMap((s) => s.items.filter((i) => !i.g && onGoogle(i)).map((i) => ({ s, i }))) : []
-  const todoKey = todo.map(({ i }) => i.id + i.name).join()
+  const setStops = (f: (s: Stop) => Stop) => setTrip((t) => ({ ...t, stops: t.stops.map(f) }))
+  const setItems = (f: (i: TripItem) => TripItem) => setStops((s) => ({ ...s, items: s.items.map(f) }))
+  const use = on && !!apiKey
+  const cities = use ? trip.stops.filter((s, i) => !s.g && !isEnd(trip.stops, i)) : []
+  const places = use ? trip.stops.flatMap((s) => s.items.filter((i) => !i.g && onGoogle(i)).map((i) => ({ s, i }))) : []
+  const wanted = (i: TripItem) => i.photoOf ?? i.name
+  const key = [...cities.map((s) => s.id + s.city), ...places.map(({ i }) => i.id + wanted(i))].join()
   useEffect(() => {
-    for (const { s, i } of todo) {
-      const key = i.id + i.name
-      if (asked.current.has(key)) continue
-      asked.current.add(key)
-      findPhotos(apiKey, `${i.name}, ${s.city}`, s.loc)
-        .then((g) => setItem(s.id, i.id, (x) => (x.name === i.name && !x.g ? { ...x, g } : x)))
-        .catch(() => {
-          /* offline or out of quota: tried again next time the trip is opened */
-        })
+    const once = (k: string, f: () => Promise<void>) => {
+      if (asked.current.has(k)) return
+      asked.current.add(k)
+      f().catch(() => {
+        /* offline or out of quota: tried again next time the trip is opened */
+      })
     }
+    for (const s of cities)
+      once(s.id + s.city, async () => {
+        const where = [s.city, countryOf(s)].filter(Boolean).join(', ')
+        let g = await findPhotos(apiKey, where, s.loc, 10)
+        // Small towns often have no photos of their own; a sight there does.
+        if (!g.names.length) g = await findPhotos(apiKey, `sights in ${where}`, s.loc, 10)
+        setStops((x) => (x.id === s.id && x.city === s.city && !x.g ? { ...x, g } : x))
+      })
+    for (const { s, i } of places)
+      once(i.id + wanted(i), async () => {
+        const g = await findPhotos(apiKey, `${wanted(i)}, ${s.city}`, s.loc)
+        setItems((x) => (x.id === i.id && wanted(x) === wanted(i) && !x.g ? { ...x, g } : x))
+      })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [todoKey, apiKey])
-  /** Once per visit. */
-  return (stopId: string, i: TripItem) => {
-    if (!i.g?.id || asked.current.has('r' + i.id)) return
-    asked.current.add('r' + i.id)
-    const id = i.g.id
-    refreshPhotos(apiKey, id)
-      .then((names) => setItem(stopId, i.id, (x) => (x.g?.id === id ? { ...x, g: { id, names } } : x)))
+  }, [key, apiKey])
+  /** New photo references for a Google place, once per visit. */
+  return (placeId: string) => {
+    if (!placeId || asked.current.has('r' + placeId)) return
+    asked.current.add('r' + placeId)
+    refreshPhotos(apiKey, placeId)
+      .then((names) => {
+        if (!names.length) return
+        setStops((s) => (s.g?.id === placeId ? { ...s, g: { id: placeId, names } } : s))
+        setItems((i) => (i.g?.id === placeId ? { ...i, g: { id: placeId, names } } : i))
+      })
       .catch(() => {})
   }
 }
@@ -445,7 +471,7 @@ function StopPage({
   showPhotos: boolean
   onBack: () => void
   onEdit: () => void
-  onStale: (i: TripItem) => void
+  onStale: (placeId: string) => void
   setItems: (f: (items: TripItem[]) => TripItem[]) => void
 }) {
   const ctx = useContext(NotesContext)
@@ -479,11 +505,11 @@ function StopPage({
               <ItemRow
                 key={i.id}
                 item={i}
-                city={stop.city}
+                stop={stop}
                 apiKey={apiKey}
                 showPhotos={showPhotos}
                 onEdit={() => setEditing({ item: i, isNew: false })}
-                onStale={() => onStale(i)}
+                onStale={onStale}
               />
             ))}
             <button className="link gb-add" onClick={() => setEditing({ item: { id: newId(), kind, name: '', date: stop.from, ...(kind === 'stay' ? { to: stop.to } : {}) }, isNew: true })}>
@@ -642,7 +668,7 @@ function TripPage({
           showPhotos={showPhotos}
           onBack={() => setStopId(null)}
           onEdit={() => setSheet({ kind: 'stop', id: open.id })}
-          onStale={(i) => refresh(open.id, i)}
+          onStale={refresh}
           setItems={(g) => setStop(open.id, (s) => ({ ...s, items: g(s.items) }))}
         />
       ) : (
@@ -675,7 +701,7 @@ function TripPage({
           )}
           {view === 'journal' && stops.length > 0 ? (
             <>
-              <Journal trip={trip} cityNotes={cityNotes} apiKey={apiKey} showPhotos={showPhotos} onOpenStop={setStopId} />
+              <Journal trip={trip} cityNotes={cityNotes} apiKey={apiKey} showPhotos={showPhotos} onOpenStop={setStopId} onStale={refresh} />
               {know}
             </>
           ) : (

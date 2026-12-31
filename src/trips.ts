@@ -33,6 +33,12 @@ export interface Leg {
   note?: string
 }
 
+/** A Google place and references to its photos. */
+export interface Shots {
+  id: string
+  names: string[]
+}
+
 export type ItemKind = 'stay' | 'food' | 'do'
 export const KINDS: ItemKind[] = ['stay', 'food', 'do']
 
@@ -57,7 +63,9 @@ export interface TripItem {
   /** Your own photos, by id (see photos.ts) */
   photos?: string[]
   /** Matching Google place and its photos. An empty id means: looked, or don't look. */
-  g?: { id: string; names: string[] }
+  g?: Shots
+  /** Show Google's photos of this instead of the name, e.g. the neighbourhood of an Airbnb */
+  photoOf?: string
   /** Example entry, there to show the layout until it is replaced */
   example?: boolean
 }
@@ -72,6 +80,8 @@ export interface Stop {
   from: string
   to: string
   leg?: Leg
+  /** Google's photos of the city: its cover, and for places with no photo of their own */
+  g?: Shots
   items: TripItem[]
 }
 
@@ -114,6 +124,33 @@ export const sortItems = (s: TripItem[]) => [...s].sort((a, b) => itemKey(a).loc
 const passing = (s: Stop) => nights(s.from, s.to) === 0 && s.items.length === 0
 /** The first or last city, when it is only where the trip came from or went on to. */
 export const isEnd = (stops: Stop[], i: number) => stops.length > 1 && (i === 0 || i === stops.length - 1) && passing(stops[i])
+
+/** One of your own photos, or one of Google's (`n` is its place in that list). */
+export type Pic = { own: string } | { place: string; name: string; n: number }
+
+/**
+ * Pictures for a place: your own, else Google's, else one of the city.
+ * Places that share a Google listing (a hotel and its dinner) start at different photos.
+ */
+export function picsOf(i: TripItem, stop: Stop, max = 2): Pic[] {
+  if (i.photos?.length) return i.photos.map((own) => ({ own }))
+  if (i.example) return []
+  const real = (x: TripItem) => !!x.g?.names.length
+  const before = stop.items.slice(0, Math.max(0, stop.items.findIndex((x) => x.id === i.id)))
+  const from = real(i) ? i.g! : stop.g
+  if (!from?.names.length) return []
+  // The city's first photo is already its cover.
+  const skip = real(i) ? before.filter((x) => x.g?.id === i.g!.id).length : 1 + before.filter((x) => !x.example && !x.photos?.length && !real(x)).length
+  const count = real(i) ? Math.min(max, from.names.length) : 1
+  return Array.from({ length: count }, (_, k) => {
+    const n = (skip + k) % from.names.length
+    return { place: from.id, name: from.names[n], n }
+  })
+}
+
+/** Says so when the picture is of the area and not of the place itself. */
+export const picCaption = (i: TripItem, stop: Stop) =>
+  i.photos?.length || i.example ? '' : i.g?.names.length ? (i.photoOf ? `Photo of ${i.photoOf}` : '') : stop.g?.names.length ? `Photo of ${stop.city}` : ''
 
 export function tripFacts(t: Trip) {
   const real = t.stops.filter((_, i) => !isEnd(t.stops, i))

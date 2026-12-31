@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CITY_FIELDS, hasCityNote, type CityNotes } from '../notes'
 import { timeLabel } from '../plan'
 import { photoUrl } from '../places'
 import { canUse } from '../usage'
-import { KINDS, MODE_LABEL, dateRange, duration, isEnd, nights, plural, shortDate, sortItems, type Stop, type Trip, type TripItem } from '../trips'
+import { KINDS, MODE_LABEL, dateRange, duration, isEnd, nights, picCaption, picsOf, plural, shortDate, sortItems, type Pic, type Stop, type Trip, type TripItem } from '../trips'
 import { Icon } from './Icon'
 import { usePhotos } from './NotePhotos'
 import { NoteText } from './Notes'
@@ -12,27 +12,26 @@ import { markShown } from './Photo'
 import { LegIcon } from './RouteMap'
 import { KIND, TagBadge } from './Trips'
 
-/** One of your own photos, or one from Google. */
-type Pic = { own: string } | { place: string; name: string }
-
-const picsOf = (i: TripItem): Pic[] =>
-  i.photos?.length ? i.photos.map((own) => ({ own })) : i.g?.id && i.g.names[0] ? [{ place: i.g.id, name: i.g.names[0] }] : []
-
-/** The picture that stands for a city: the cover you chose, else your own photo, else a sight, a stay or a meal. */
+/** The picture that stands for a city: the cover you chose, else your own photo, else Google's of the city or of a place there. */
 function cityPic(s: Stop, cityNotes: CityNotes): Pic | undefined {
   const cover = cityNotes[s.city]?.cover
   if (cover) return { own: cover }
   const own = s.items.find((i) => i.photos?.length)
   if (own) return { own: own.photos![0] }
+  if (s.g?.names.length) return { place: s.g.id, name: s.g.names[0], n: 0 }
   for (const k of ['do', 'stay', 'food'] as const) {
-    const i = s.items.find((x) => x.kind === k && picsOf(x).length)
-    if (i) return picsOf(i)[0]
+    const i = s.items.find((x) => x.kind === k && picsOf(x, s).length)
+    if (i) return picsOf(i, s)[0]
   }
   return undefined
 }
 
+/** Asks for new photo references when Google's have expired. */
+const StaleContext = createContext<(placeId: string) => void>(() => {})
+
 /** Fills its box with a picture, over a colour that stays when there is none. */
 function Backdrop({ pic, tone, apiKey, big }: { pic?: Pic; tone: number; apiKey: string; big?: boolean }) {
+  const onStale = useContext(StaleContext)
   const own = usePhotos(pic && 'own' in pic ? [pic.own] : [])
   const [bad, setBad] = useState('')
   let src: string | undefined
@@ -41,11 +40,15 @@ function Backdrop({ pic, tone, apiKey, big }: { pic?: Pic; tone: number; apiKey:
   else if (pic && apiKey && bad !== pic.name && canUse('photo')) {
     src = photoUrl(pic.name, apiKey, big ? 1200 : 600)
     // The small size is the one used on the city page, so it counts once for both.
-    seen = big ? `${pic.place}#big` : `${pic.place}#0`
+    seen = big ? `${pic.place}#${pic.n}big` : `${pic.place}#${pic.n}`
   }
   return (
     <span className={`jr-back tone${tone % 5}`}>
-      {src && <img src={src} alt="" loading={big ? 'eager' : 'lazy'} onLoad={() => seen && markShown(seen)} onError={() => pic && 'name' in pic && setBad(pic.name)} />}
+      {src && <img src={src} alt="" loading={big ? 'eager' : 'lazy'} onLoad={() => seen && markShown(seen)} onError={() => {
+            if (!pic || !('name' in pic)) return
+            setBad(pic.name)
+            onStale(pic.place)
+          }} />}
     </span>
   )
 }
@@ -74,15 +77,18 @@ interface Props {
   showPhotos: boolean
   /** Open a city's page, to read or change it */
   onOpenStop: (id: string) => void
+  /** A Google photo no longer loads */
+  onStale: (placeId: string) => void
 }
 
 /** The trip as photo cards joined by tickets. Tapping a city opens it full screen; swipe for the next one. */
-export function Journal({ trip, cityNotes, apiKey, showPhotos, onOpenStop }: Props) {
+export function Journal({ trip, cityNotes, apiKey, showPhotos, onOpenStop, onStale }: Props) {
   const [story, setStory] = useState<string | null>(null)
   const { stops } = trip
   const key = showPhotos ? apiKey : ''
   if (stops.length === 0) return <p className="hint">Add a city to start the journal.</p>
   return (
+    <StaleContext value={onStale}>
     <div className="jr">
       {stops.map((s, i) => {
         const count = s.items.length
@@ -120,12 +126,13 @@ export function Journal({ trip, cityNotes, apiKey, showPhotos, onOpenStop }: Pro
         />
       )}
     </div>
+    </StaleContext>
   )
 }
 
 /** One place, large: its photos, your tag and note. Tap to go through the photos and back out. */
 function Moment({ item, stop, tone, apiKey, onClose, onOpenStop }: { item: TripItem; stop: Stop; tone: number; apiKey: string; onClose: () => void; onOpenStop: () => void }) {
-  const pics = picsOf(item)
+  const pics = picsOf(item, stop)
   const [at, setAt] = useState(0)
   const on = at + 1 < pics.length
   return (
@@ -138,6 +145,7 @@ function Moment({ item, stop, tone, apiKey, onClose, onOpenStop }: { item: TripI
       <div className="moment-text">
         <p>{[whenItem(item), pics.length > 1 && `${at + 1} / ${pics.length}`].filter(Boolean).join(' · ')}</p>
         <h3>{item.name}</h3>
+        {picCaption(item, stop) && <p className="pic-caption">{picCaption(item, stop)}</p>}
         <TagBadge tag={item.tag} />
         {item.note && (
           <p className="moment-note">
@@ -156,7 +164,7 @@ const whenItem = (i: TripItem) =>
   [i.kind === 'stay' ? dateRange(i.date, i.to) : i.date && shortDate(i.date), i.kind !== 'stay' && timeLabel(i.time), i.example && 'Example'].filter(Boolean).join(' · ')
 
 /** Full screen, one page per city with everything in it. Swipe sideways to travel on. */
-function Story({ trip, start, cityNotes, apiKey, onClose, onOpenStop }: Omit<Props, 'showPhotos'> & { start: string; onClose: () => void }) {
+function Story({ trip, start, cityNotes, apiKey, onClose, onOpenStop }: Omit<Props, 'showPhotos' | 'onStale'> & { start: string; onClose: () => void }) {
   const { stops } = trip
   const pages = stops.map((stop, i) => ({ stop, i })).filter(({ i }) => !isEnd(stops, i))
   const [at, setAt] = useState(() => Math.max(0, pages.findIndex((x) => x.stop.id === start)))
@@ -213,8 +221,8 @@ function Story({ trip, start, cityNotes, apiKey, onClose, onOpenStop }: Omit<Pro
                       {list.map((item) => (
                         <button key={item.id} className="story-tile" onClick={() => setOpen({ stop, item, tone: i })}>
                           <span className="story-tile-pic">
-                            <Backdrop pic={picsOf(item)[0]} tone={i} apiKey={apiKey} />
-                            {!picsOf(item).length && <Icon name={KIND[k].icon} size={26} />}
+                            <Backdrop pic={picsOf(item, stop)[0]} tone={i} apiKey={apiKey} />
+                            {!picsOf(item, stop).length && <Icon name={KIND[k].icon} size={26} />}
                             <TagBadge tag={item.tag} />
                           </span>
                           <span className={`story-tile-name ${item.example ? 'example' : ''}`}>{item.name}</span>

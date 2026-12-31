@@ -882,3 +882,4 @@ select.input {
 .story-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 700 18px/24px var(--serif); }
 .story-group h3 svg { color: var(--accent); }
 .story-group .know-line { margin: 0 0 6px; }
+.pic-caption { opacity: 0.85; }
