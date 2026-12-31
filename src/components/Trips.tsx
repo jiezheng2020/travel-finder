@@ -42,7 +42,7 @@ import { Sheet } from './Plan'
 import { Journal } from './Journal'
 import { LegIcon, RouteMap } from './RouteMap'
 
-const KIND: Record<ItemKind, { icon: IconName; head: string; one: string; add: string; name: string; note: string }> = {
+export const KIND: Record<ItemKind, { icon: IconName; head: string; one: string; add: string; name: string; note: string }> = {
   stay: { icon: 'bed', head: 'Where we stayed', one: 'stay', add: 'Add a stay', name: 'Hotel or BnB name', note: 'e.g. great onsen, 5 min to the station, tiny rooms' },
   food: { icon: 'food', head: 'Where we ate', one: 'meal', add: 'Add a meal', name: 'Restaurant, café or bar', note: 'e.g. get the omakase, book two weeks ahead' },
   do: { icon: 'star', head: 'What we did', one: 'thing', add: 'Add something we did', name: 'Sight, activity or shop', note: 'e.g. go for sunset, skip the gift shop' },

@@ -844,8 +844,7 @@ select.input {
 .story-bars button::before { content: ''; display: block; height: 4px; border-radius: 2px; background: #fffdf873; }
 .story-bars button.on::before { background: #fffdf8; }
 .story-close { flex: none; width: 44px; height: 44px; padding: 0; background: none; border: 0; color: #fffdf8; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.story-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 8px; padding: 14px 16px 6px; }
-.story-grid.few { grid-template-columns: 1fr 1fr; }
+.story-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 8px; }
 .story-tile { min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 0; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .story-tile-pic { position: relative; width: 100%; aspect-ratio: 1; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #fffdf8; }
 .story-tile-pic > svg { position: relative; }
@@ -855,8 +854,6 @@ select.input {
 .story .trip-tag.loved { background: #2f6b3a; }
 .story .trip-tag.skip { background: #a3261a; }
 .story-tile-pic .trip-tag { position: absolute; left: 5px; bottom: 5px; font-size: 11px; line-height: 17px; padding: 0 6px; }
-.story-notes { padding: 8px 20px 0; font-size: 14px; line-height: 20px; }
-.story-notes p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .story-next { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px 6px; background: none; border: 0; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; }
 .story-next > span:last-child { white-space: nowrap; }
 .story-next .jr-ticket { font-weight: 400; min-width: 0; }
@@ -871,7 +868,6 @@ select.input {
 .moment-text .moment-note { font-size: 17px; line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .moment-text a { color: inherit; }
 .story-open { margin-top: 6px; background: #fffdf826; color: inherit; border: 1px solid #fffdf880; border-radius: 4px; padding: 9px 14px; font: inherit; font-size: 13px; cursor: pointer; }
-.story-notes h3 { margin: 6px 0 4px; font: 700 19px/26px var(--serif); }
 
 /* Takeaways: pros, cons and tips for a city or country */
 .know { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 0; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; color: var(--soft); text-align: left; cursor: pointer; }
@@ -882,3 +878,7 @@ select.input {
 .know-line > b { font-size: 13px; color: var(--muted); }
 .know-line.do > b { color: var(--green); }
 .know-line.dont > b { color: var(--red); }
+.story-group { padding: 16px 16px 0; }
+.story-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 700 18px/24px var(--serif); }
+.story-group h3 svg { color: var(--accent); }
+.story-group .know-line { margin: 0 0 6px; }

@@ -4,19 +4,16 @@ import { CITY_FIELDS, hasCityNote, type CityNotes } from '../notes'
 import { timeLabel } from '../plan'
 import { photoUrl } from '../places'
 import { canUse } from '../usage'
-import { KINDS, MODE_LABEL, dateRange, duration, isEnd, nights, plural, shortDate, sortItems, type ItemKind, type Stop, type Trip, type TripItem } from '../trips'
-import type { IconName } from './Icon'
+import { KINDS, MODE_LABEL, dateRange, duration, isEnd, nights, plural, shortDate, sortItems, type Stop, type Trip, type TripItem } from '../trips'
 import { Icon } from './Icon'
 import { usePhotos } from './NotePhotos'
 import { NoteText } from './Notes'
 import { markShown } from './Photo'
 import { LegIcon } from './RouteMap'
-import { TagBadge } from './Trips'
+import { KIND, TagBadge } from './Trips'
 
 /** One of your own photos, or one from Google. */
 type Pic = { own: string } | { place: string; name: string }
-
-const KIND_ICON: Record<ItemKind, IconName> = { stay: 'bed', food: 'food', do: 'star' }
 
 const picsOf = (i: TripItem): Pic[] =>
   i.photos?.length ? i.photos.map((own) => ({ own })) : i.g?.id && i.g.names[0] ? [{ place: i.g.id, name: i.g.names[0] }] : []
@@ -203,26 +200,42 @@ function Story({ trip, start, cityNotes, apiKey, onClose, onOpenStop }: Omit<Pro
                   <p>{when(stop)}</p>
                 </div>
               </div>
-              <div className={`story-grid ${stop.items.length <= 4 ? 'few' : ''}`}>
-                {KINDS.flatMap((k) => sortItems(stop.items).filter((x) => x.kind === k)).map((item) => (
-                  <button key={item.id} className="story-tile" onClick={() => setOpen({ stop, item, tone: i })}>
-                    <span className="story-tile-pic">
-                      <Backdrop pic={picsOf(item)[0]} tone={i} apiKey={apiKey} />
-                      {!picsOf(item).length && <Icon name={KIND_ICON[item.kind]} size={26} />}
-                      <TagBadge tag={item.tag} />
-                    </span>
-                    <span className={`story-tile-name ${item.example ? 'example' : ''}`}>{item.name}</span>
-                  </button>
-                ))}
-              </div>
+              {KINDS.map((k) => {
+                const list = sortItems(stop.items).filter((x) => x.kind === k)
+                if (!list.length) return null
+                return (
+                  <div key={k} className="story-group">
+                    <h3>
+                      <Icon name={KIND[k].icon} size={18} />
+                      {KIND[k].head}
+                    </h3>
+                    <div className="story-grid">
+                      {list.map((item) => (
+                        <button key={item.id} className="story-tile" onClick={() => setOpen({ stop, item, tone: i })}>
+                          <span className="story-tile-pic">
+                            <Backdrop pic={picsOf(item)[0]} tone={i} apiKey={apiKey} />
+                            {!picsOf(item).length && <Icon name={KIND[k].icon} size={26} />}
+                            <TagBadge tag={item.tag} />
+                          </span>
+                          <span className={`story-tile-name ${item.example ? 'example' : ''}`}>{item.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
               {hasCityNote(cn) && (
-                <div className="story-notes">
-                  <h3>Takeaways</h3>
+                <div className="story-group">
+                  <h3>
+                    <Icon name="note" size={18} />
+                    Takeaways
+                  </h3>
                   {CITY_FIELDS.map(
                     (f) =>
                       cn![f.key] && (
-                        <p key={f.key}>
-                          <b>{f.label}</b> {cn![f.key]}
+                        <p key={f.key} className={`know-line ${f.key}`}>
+                          <b>{f.label}</b>
+                          <span className="note-text">{cn![f.key]}</span>
                         </p>
                       ),
                   )}
