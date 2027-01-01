@@ -394,7 +394,8 @@ textarea.input { resize: vertical; }
 @media (prefers-reduced-motion: reduce) { .google-btn, .google-btn::after { animation: none; } }
 
 /* Map card: two rows of actions; reviews sheet */
-.strip-card { height: 152px; }
+/* min-width: 0 stops a long name, which never wraps, from stretching the card past the screen. */
+.strip-card { height: 152px; min-width: 0; }
 .search-here.raised { bottom: 194px; }
 .strip-photo { width: 80px; }
 .strip-actions { margin-top: auto; }
@@ -440,6 +441,18 @@ select.input {
 /* Share */
 .strip-foot .fav.skip { margin-left: 0; }
 .strip-foot .fav.share { margin-left: auto; }
+
+/* Map card: room for both button rows on every phone width */
+.map-strip { padding-left: 16px; padding-right: 16px; }
+@media (max-width: 385px) {
+  .strip-photo { width: 64px; }
+  .strip-foot { gap: 4px; }
+}
+@media (max-width: 350px) {
+  .strip-photo { width: 56px; }
+  .strip-actions .btn.small { padding: 0 4px; }
+  .strip-foot .strip-seen { display: none; }
+}
 .btn.icon { padding: 8px 10px; }
 .actions .btn { padding-left: 11px; padding-right: 11px; }
 .actions { gap: 6px; }
